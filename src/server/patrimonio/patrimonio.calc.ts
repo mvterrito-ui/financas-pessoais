@@ -32,6 +32,10 @@ export const visivelNoMes = (p: Pick<WealthPlace, 'oculto_desde'>, mes: string) 
 
 export const ehAutomatico = (p: Pick<WealthPlace, 'origem'>) => p.origem != null
 
+/** Conta em moeda estrangeira (bem manual em US$ ou €): fica na tela Moeda. */
+export const ehMoeda = (p: Pick<WealthPlace, 'origem' | 'moeda'>) =>
+  p.origem == null && p.moeda !== 'BRL'
+
 export type WealthSnapshot = {
   id: string
   place_id: string
