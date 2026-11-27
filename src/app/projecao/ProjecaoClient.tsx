@@ -19,7 +19,7 @@ import {
 } from '@/server/patrimonio/patrimonio.calc'
 import { anualParaMensal, projetar } from '@/server/patrimonio/projecao.calc'
 
-const ANOS_MAX = 20
+const ANOS_MAX = 30
 const ANOS_PADRAO = 15
 
 // Valor curto pro topo das barras: 850k, 1,2 mi.
@@ -196,9 +196,16 @@ export default function ProjecaoClient() {
             onChange={(e) => setAnos(Number(e.target.value))}
             className="w-full accent-primary"
           />
-          <div className="flex justify-between text-[10px] tabular-nums text-muted-foreground">
-            {[1, 5, 10, 15, 20].map((n) => (
-              <span key={n}>{n}a</span>
+          {/* Marcas na posição real do ano (o polegar tem ~16px, daí o ajuste) */}
+          <div className="relative mx-2 h-3 text-[10px] tabular-nums text-muted-foreground">
+            {[1, 5, 10, 15, 20, 25, 30].map((n) => (
+              <span
+                key={n}
+                className="absolute -translate-x-1/2"
+                style={{ left: `${((n - 1) / (ANOS_MAX - 1)) * 100}%` }}
+              >
+                {n}a
+              </span>
             ))}
           </div>
         </div>
