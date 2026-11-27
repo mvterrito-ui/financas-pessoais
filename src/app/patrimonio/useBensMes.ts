@@ -185,6 +185,22 @@ export function useBensMes() {
     }
   }
 
+  async function renomearLugar(place: WealthPlace, name: string) {
+    const nome = name.trim()
+    if (!nome || nome === place.name) return
+    setErro(null)
+    try {
+      await api(`/api/place/${place.id}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ name: nome }),
+      })
+      await carregar()
+    } catch (e) {
+      setErro((e as Error).message)
+    }
+  }
+
   async function removerLugar(place: WealthPlace) {
     if (
       !confirm(
@@ -238,6 +254,7 @@ export function useBensMes() {
     mudarMoeda,
     ocultarLugar,
     removerLugar,
+    renomearLugar,
     criarLugar,
   }
 }

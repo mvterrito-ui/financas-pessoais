@@ -8,8 +8,6 @@ import {
   TrendingDown,
   Landmark,
   Plus,
-  DollarSign,
-  Euro,
   PiggyBank,
   Wallet,
   ChevronRight,
@@ -86,6 +84,7 @@ export default function PatrimonioClient() {
     mudarMoeda,
     ocultarLugar,
     removerLugar,
+    renomearLugar,
     criarLugar,
   } = useBensMes()
 
@@ -110,7 +109,7 @@ export default function PatrimonioClient() {
     () => places.filter((p) => !ehAutomatico(p) && !ehMoeda(p)),
     [places],
   )
-  // Contas em dólar/euro: editadas em Moeda, aqui só aparecem dentro de Investimentos.
+  // Contas em dólar/euro: ficam dentro de Investimentos (e também na tela Moeda).
   const contasMoeda = useMemo(() => places.filter(ehMoeda), [places])
   const contasMoedaVisiveis = useMemo(
     () => contasMoeda.filter((p) => visivelNoMes(p, mesData)),
@@ -167,6 +166,15 @@ export default function PatrimonioClient() {
     () => evolucaoBRL(snaps, moedaDoLugar, rates),
     [snaps, moedaDoLugar, rates],
   )
+
+
+  async function renomear(p: WealthPlace) {
+    const v = await ask({
+      title: 'Editar nome',
+      fields: [{ name: 'name', label: 'Nome', valor: p.name }],
+    })
+    if (v?.name) await renomearLugar(p, v.name)
+  }
 
   return (
     <PageLayout
@@ -298,44 +306,23 @@ export default function PatrimonioClient() {
                 </Link>
               )
             })}
-            {contasMoedaVisiveis.map((p) => {
-              const tem = valores[p.id] !== undefined
-              const nativo = Number(valores[p.id]) || 0
-              const Icone = p.moeda === 'EUR' ? Euro : DollarSign
-              return (
-                <Link
-                  key={p.id}
-                  href="/moeda"
-                  className="group flex items-center justify-between gap-3 px-4 py-3.5 transition-colors hover:bg-muted/30"
-                  title="Editar em Moeda"
-                >
-                  <span className="flex min-w-0 items-center gap-3">
-                    <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-muted text-muted-foreground">
-                      <Icone className="h-[18px] w-[18px]" />
-                    </span>
-                    <span className="min-w-0">
-                      <span className="block truncate font-medium">{p.name}</span>
-                      <span className="block text-xs text-muted-foreground group-hover:text-primary">
-                        Moeda · editar
-                      </span>
-                    </span>
-                  </span>
-                  <span className="flex items-center gap-1">
-                    <span className="flex flex-col items-end">
-                      <span className="text-base font-semibold tabular-nums">
-                        {tem ? fmtMoeda(nativo, p.moeda) : '—'}
-                      </span>
-                      {nativo > 0 && (
-                        <span className="text-[10px] text-muted-foreground">
-                          ≈ {formatBRL(emBRL(nativo, p.moeda, rates))}
-                        </span>
-                      )}
-                    </span>
-                    <ChevronRight className="h-4 w-4 text-muted-foreground" />
-                  </span>
-                </Link>
-              )
-            })}
+            {/* Contas em dólar/euro: editáveis aqui e na tela Moeda */}
+            {contasMoedaVisiveis.map((p) => (
+              <LinhaBem
+                key={p.id}
+                place={p}
+                valor={valores[p.id] ?? ''}
+                anterior={anteriores.get(p.id) ?? null}
+                rates={rates}
+                status={status[p.id]}
+                onChange={(val) => editar(p.id, val)}
+                onSave={() => salvar(p.id)}
+                onMoeda={(m) => mudarMoeda(p.id, m)}
+                onHide={() => ocultarLugar(p, true)}
+                onRemove={() => removerLugar(p)}
+                onRename={() => renomear(p)}
+              />
+            ))}
           </div>
 
           {/* Outros bens: digitados à mão */}
@@ -359,6 +346,7 @@ export default function PatrimonioClient() {
                 onMoeda={(m) => mudarMoeda(p.id, m)}
                 onHide={() => ocultarLugar(p, true)}
                 onRemove={() => removerLugar(p)}
+                onRename={() => renomear(p)}
               />
             ))}
           </div>

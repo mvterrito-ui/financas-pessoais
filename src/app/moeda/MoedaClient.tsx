@@ -12,7 +12,7 @@ import { MonthPicker } from '@/components/ui/month-picker'
 import { usePromptDialog } from '@/components/ui/prompt'
 import { cn, rotuloMes } from '@/lib/utils'
 import { formatBRL } from '@/server/fluxo/fluxo.calc'
-import { ehMoeda, emBRL, visivelNoMes, type Moeda } from '@/server/patrimonio/patrimonio.calc'
+import { ehMoeda, emBRL, visivelNoMes, type Moeda, type WealthPlace } from '@/server/patrimonio/patrimonio.calc'
 import { LinhaBem } from '@/app/patrimonio/LinhaBem'
 import { useBensMes } from '@/app/patrimonio/useBensMes'
 import { useCotacao } from '@/lib/useRates'
@@ -39,6 +39,7 @@ export default function MoedaClient() {
     mudarMoeda,
     ocultarLugar,
     removerLugar,
+    renomearLugar,
     criarLugar,
   } = useBensMes()
   const [verOcultos, setVerOcultos] = useState(false)
@@ -73,6 +74,15 @@ export default function MoedaClient() {
       ],
     })
     if (v?.name) await criarLugar(v.name, v.moeda === 'EUR' ? 'EUR' : 'USD')
+  }
+
+
+  async function renomear(p: WealthPlace) {
+    const v = await ask({
+      title: 'Editar nome',
+      fields: [{ name: 'name', label: 'Nome', valor: p.name }],
+    })
+    if (v?.name) await renomearLugar(p, v.name)
   }
 
   return (
@@ -163,6 +173,7 @@ export default function MoedaClient() {
                   onMoeda={(m) => mudarMoeda(p.id, m)}
                   onHide={() => ocultarLugar(p, true)}
                   onRemove={() => removerLugar(p)}
+                  onRename={() => renomear(p)}
                 />
               ))}
             </div>

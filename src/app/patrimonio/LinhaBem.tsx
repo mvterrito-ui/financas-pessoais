@@ -5,6 +5,7 @@ import {
   EyeOff,
   Loader2,
   Trash2,
+  Pencil,
   TriangleAlert,
   ArrowUp,
   ArrowDown,
@@ -37,6 +38,7 @@ export function LinhaBem({
   onMoeda,
   onHide,
   onRemove,
+  onRename,
 }: {
   place: WealthPlace
   valor: string
@@ -49,6 +51,7 @@ export function LinhaBem({
   onMoeda: (moeda: Moeda) => void
   onHide: () => void
   onRemove: () => void
+  onRename: () => void
 }) {
   const vazio = valor === ''
   const nativo = Number(valor) || 0
@@ -115,6 +118,15 @@ export function LinhaBem({
         />
 
         <div className="flex shrink-0 items-center transition-opacity focus-within:opacity-100 desk:opacity-0 desk:group-hover:opacity-100">
+          <button
+            type="button"
+            onClick={onRename}
+            title={`Editar ${place.name}`}
+            aria-label={`Editar ${place.name}`}
+            className="flex h-8 w-8 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+          >
+            <Pencil className="h-4 w-4" />
+          </button>
           <button
             type="button"
             onClick={onHide}
