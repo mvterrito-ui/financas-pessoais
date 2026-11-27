@@ -4,6 +4,7 @@ import {
   taxaMensalHistorica,
   taxaMensalComparavel,
   mensalParaAnual,
+  anualParaMensal,
   projetar,
 } from './projecao.calc'
 
@@ -33,6 +34,10 @@ describe('projecao.calc', () => {
 
   it('mensalParaAnual: 1% ao mês ≈ 12,68% ao ano', () => {
     expect(mensalParaAnual(0.01)).toBeCloseTo(0.1268, 4)
+  })
+
+  it('anualParaMensal: 12,68% ao ano ≈ 1% ao mês', () => {
+    expect(anualParaMensal(0.126825)).toBeCloseTo(0.01, 5)
   })
 
   it('projetar: 1% ao mês, sem aporte -> ~+12,68% no 1º ano', () => {

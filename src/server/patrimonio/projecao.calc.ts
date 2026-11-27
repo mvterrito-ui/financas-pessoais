@@ -63,6 +63,11 @@ export function mensalParaAnual(taxaMensal: number): number {
   return Math.pow(1 + taxaMensal, 12) - 1
 }
 
+// Taxa anual -> mensal equivalente (ex: CDI 12,68% a.a. -> 1% a.m.).
+export function anualParaMensal(taxaAnual: number): number {
+  return Math.pow(1 + taxaAnual, 1 / 12) - 1
+}
+
 export type PontoProjecao = {
   ano: number // 0 = hoje, 1 = daqui 1 ano...
   valor: number // projeção cheia (rendimento + aportes)

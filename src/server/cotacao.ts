@@ -131,3 +131,26 @@ export async function buscarAtivosExterior(termo: string): Promise<AtivoB3[]> {
     return []
   }
 }
+
+// CDI atual em % ao ano (ex: 13.65). Tenta a BrasilAPI e, se falhar, a série
+// 4389 do Banco Central (CDI anualizado). Atualiza uma vez por dia.
+export async function cdiAnual(): Promise<number | null> {
+  const fontes: [string, (d: unknown) => unknown][] = [
+    ['https://brasilapi.com.br/api/taxas/v1/cdi', (d) => (d as { valor?: unknown })?.valor],
+    [
+      'https://api.bcb.gov.br/dados/serie/bcdata.sgs.4389/dados/ultimos/1?formato=json',
+      (d) => Number(String((d as { valor?: string }[])?.[0]?.valor ?? '').replace(',', '.')),
+    ],
+  ]
+  for (const [url, ler] of fontes) {
+    try {
+      const res = await fetch(url, { headers: { 'User-Agent': 'Mozilla/5.0' }, next: { revalidate: 86400 } })
+      if (!res.ok) continue
+      const valor = Number(ler(await res.json()))
+      if (Number.isFinite(valor) && valor > 0 && valor < 100) return valor
+    } catch {
+      // tenta a próxima fonte
+    }
+  }
+  return null
+}
