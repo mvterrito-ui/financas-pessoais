@@ -13,6 +13,7 @@ import { Button } from '@/components/ui/button'
 import { MoneyCommit } from '@/components/ui/money-input'
 import { NumberCommit } from '@/components/ui/number-field'
 import { formatBRL } from '@/server/fluxo/fluxo.calc'
+import { useCotacao } from '@/lib/useRates'
 import {
   investido,
   lucro,
@@ -38,6 +39,8 @@ export type CarteiraConfig = {
   qtdLabel: string
   /** Pra busca/confirmação do código (e aviso se o tipo não bater). */
   tipoAtivo: TipoAtivo
+  /** Moeda dos preços (ações dos EUA: US$). Padrão R$. */
+  moeda?: 'BRL' | 'USD'
 }
 
 /**
@@ -47,6 +50,11 @@ export type CarteiraConfig = {
 export function CarteiraTickers({ config: c }: { config: CarteiraConfig }) {
   const Icon = c.icon
   const router = useRouter()
+  const { rates } = useCotacao()
+  const emDolar = c.moeda === 'USD'
+  const fmt = emDolar ? (v: number) => v.toLocaleString('pt-BR', { style: 'currency', currency: 'USD' }) : formatBRL
+  // Em dólar, mostra também quanto dá em real (cotação ao vivo).
+  const emReal = (v: number) => (emDolar ? `≈ ${formatBRL(v * rates.USD)}` : undefined)
   const [itens, setItens] = useState<Fii[]>([])
   const [quotes, setQuotes] = useState<Quotes>({})
   const [erro, setErro] = useState<string | null>(null)
@@ -139,11 +147,12 @@ export function CarteiraTickers({ config: c }: { config: CarteiraConfig }) {
     >
       {/* KPIs */}
       <div className="mb-5 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-        <StatCard label="Investido" value={formatBRL(t.aplicado)} icon={Wallet} />
-        <StatCard label="Valor atual" value={formatBRL(t.atual)} icon={Icon} accent="primary" />
+        <StatCard label="Investido" value={fmt(t.aplicado)} icon={Wallet} sub={emReal(t.aplicado)} />
+        <StatCard label="Valor atual" value={fmt(t.atual)} icon={Icon} accent="primary" sub={emReal(t.atual)} />
         <StatCard
           label="Lucro / Prejuízo"
-          value={formatBRL(t.resultado)}
+          sub={emReal(t.resultado)}
+          value={fmt(t.resultado)}
           icon={t.resultado >= 0 ? TrendingUp : TrendingDown}
           accent={t.resultado >= 0 ? 'success' : 'destructive'}
         />
@@ -202,7 +211,7 @@ export function CarteiraTickers({ config: c }: { config: CarteiraConfig }) {
                     <td className="px-4 py-3 font-semibold">{f.ticker}</td>
                     <td className="px-4 py-3">
                       <NumberCommit
-                        casas={4}
+                        casas={emDolar ? 6 : 4}
                         aria-label={`Quantidade de ${f.ticker}`}
                         inicial={f.quantidade}
                         className="w-28"
@@ -211,7 +220,7 @@ export function CarteiraTickers({ config: c }: { config: CarteiraConfig }) {
                     </td>
                     <td className="px-4 py-3">
                       <MoneyCommit
-                        prefixo="R$"
+                        prefixo={emDolar ? 'US$' : 'R$'}
                         aria-label={`Preço médio de ${f.ticker}`}
                         inicial={f.preco_medio}
                         className="w-32"
@@ -219,16 +228,16 @@ export function CarteiraTickers({ config: c }: { config: CarteiraConfig }) {
                       />
                     </td>
                     <td className="px-4 py-3 tabular-nums text-muted-foreground">
-                      {preco == null ? '—' : formatBRL(preco)}
+                      {preco == null ? '—' : fmt(preco)}
                     </td>
                     <td className="px-4 py-3 text-right tabular-nums">
-                      {formatBRL(valorAtual(f, quotes))}
+                      {fmt(valorAtual(f, quotes))}
                     </td>
                     <td
                       className={`px-4 py-3 text-right font-semibold tabular-nums ${lp >= 0 ? 'text-emerald-600' : 'text-destructive'}`}
                     >
                       {lp >= 0 ? '+' : ''}
-                      {formatBRL(lp)}
+                      {fmt(lp)}
                       {ret !== null && (
                         <span className="ml-1 text-xs font-normal text-muted-foreground">
                           ({ret >= 0 ? '+' : ''}
@@ -258,13 +267,13 @@ export function CarteiraTickers({ config: c }: { config: CarteiraConfig }) {
                   Total
                 </td>
                 <td className="px-4 py-3 text-right tabular-nums text-primary">
-                  {formatBRL(t.atual)}
+                  {fmt(t.atual)}
                 </td>
                 <td
                   className={`px-4 py-3 text-right tabular-nums ${t.resultado >= 0 ? 'text-emerald-600' : 'text-destructive'}`}
                 >
                   {t.resultado >= 0 ? '+' : ''}
-                  {formatBRL(t.resultado)}
+                  {fmt(t.resultado)}
                 </td>
                 <td></td>
               </tr>

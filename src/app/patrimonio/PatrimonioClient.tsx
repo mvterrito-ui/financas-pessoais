@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import {
+  Globe,
   TrendingUp,
   TrendingDown,
   Landmark,
@@ -52,6 +53,7 @@ import { useCotacao } from '@/lib/useRates'
 // Ícone de cada investimento automático (a lista ORIGENS fica no servidor, sem UI).
 const ICONE_ORIGEM: Record<Origem, LucideIcon> = {
   acao: CandlestickChart,
+  exterior: Globe,
   fii: Building2,
   renda_fixa: Landmark,
   cripto: Bitcoin,
@@ -320,9 +322,13 @@ export default function PatrimonioClient() {
     [places, valores, rates],
   )
 
-  // Somas na moeda nativa (pros cards secundários). Cripto é cotado em US$,
-  // mas não é dinheiro em dólar: fica no card próprio.
-  const emMoeda = useCallback((moeda: Moeda) => places.filter((p) => p.moeda === moeda && p.origem !== 'cripto'), [places])
+  // Somas na moeda nativa (pros cards secundários). Cripto e ações
+  // internacionais são cotados em US$, mas não são dinheiro em dólar: cripto
+  // tem card próprio e as ações entram em Investimentos.
+  const emMoeda = useCallback(
+    (moeda: Moeda) => places.filter((p) => p.moeda === moeda && p.origem !== 'cripto' && p.origem !== 'exterior'),
+    [places],
+  )
   const somaNativa = useCallback(
     (lista: WealthPlace[]) => lista.reduce((s, p) => s + (Number(valores[p.id]) || 0), 0),
     [valores],
@@ -407,7 +413,7 @@ export default function PatrimonioClient() {
           label="Investimentos"
           value={formatBRL(totalInvestBRL)}
           icon={PiggyBank}
-          sub="Ações, FIIs, Renda Fixa, Cripto e Consórcios"
+          sub="Ações (B3 e exterior), FIIs, Renda Fixa, Cripto e Consórcios"
         />
         <StatCard
           label="Outros bens (manual)"

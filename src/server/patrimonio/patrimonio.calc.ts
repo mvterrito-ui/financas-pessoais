@@ -3,10 +3,11 @@
 export type Moeda = 'BRL' | 'USD' | 'EUR'
 
 // Lugares AUTOMÁTICOS: o valor vem do módulo de investimento (não se digita).
-export type Origem = 'acao' | 'fii' | 'renda_fixa' | 'cripto' | 'consorcio'
+export type Origem = 'acao' | 'exterior' | 'fii' | 'renda_fixa' | 'cripto' | 'consorcio'
 
 export const ORIGENS: { origem: Origem; nome: string; moeda: Moeda; href: string }[] = [
   { origem: 'acao', nome: 'Ações', moeda: 'BRL', href: '/acoes' },
+  { origem: 'exterior', nome: 'Ações internacionais', moeda: 'USD', href: '/exterior' },
   { origem: 'fii', nome: 'FIIs', moeda: 'BRL', href: '/fii' },
   { origem: 'renda_fixa', nome: 'Renda Fixa', moeda: 'BRL', href: '/renda-fixa' },
   { origem: 'cripto', nome: 'Cripto', moeda: 'USD', href: '/cripto' },

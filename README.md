@@ -94,6 +94,11 @@ npm run dev
 | `npm run seed:demo -- --sim` | cria o usuário de demonstração (só em projeto de teste) |
 | `npm run backup` | dump do banco (`pg_dump`) |
 
+## Backup
+
+- **Botão Backup** (menu lateral): baixa um `.json` com os dados da conta logada.
+- **`npm run backup`**: copia o banco inteiro, com todas as contas, pra pasta `backups/` (fora do git). Precisa do `pg_dump` e de `SUPABASE_DB_URL` no `.env.local`, com a connection string do **Session pooler** (Supabase > Connect).
+
 ---
 
 Projeto de estudo. Não é recomendação de investimento.

@@ -13,7 +13,7 @@
 //   mês; compra parcelada; lançamentos em dólar, sem categoria e sem fatia;
 //   planejado acima e abaixo do realizado; metas estouradas; mês com saldo
 //   negativo; subgrupos e categoria oculta; patrimônio com bem oculto e bem
-//   em dólar; ações, FIIs, renda fixa, cripto e consórcios em vários status.
+//   em dólar; ações da B3 e dos EUA, FIIs, renda fixa, cripto e consórcios.
 import { readFileSync } from 'node:fs'
 
 // TRAVA: o .env.local aponta pro projeto Supabase de PRODUÇÃO. Só roda com
@@ -124,7 +124,7 @@ console.log(`tenant ${tenant_id}  ·  dados de ${MESES[0]} a ${MES_ATUAL}`)
 // ---- 2) limpa dados antigos do demo (ordem importa por causa das FKs) ----
 for (const t of [
   'transaction', 'recorrencia', 'annual_value', 'annual_item', 'annual_category', 'annual_group',
-  'crypto_item', 'crypto_summary', 'fii', 'acao', 'fixed_income', 'consorcio',
+  'crypto_item', 'crypto_summary', 'fii', 'acao', 'acao_exterior', 'fixed_income', 'consorcio',
   'wealth_snapshot', 'wealth_place', 'budget_bucket', 'account', 'category',
 ]) {
   ok((await supabase.from(t).delete().eq('tenant_id', tenant_id)).error, `limpar ${t}`)
@@ -308,6 +308,13 @@ ok((await supabase.from('acao').insert([
   { tenant_id, ticker: 'WEGE3', quantidade: 60, preco_medio: 39.0 },
   { tenant_id, ticker: 'VALE3', quantidade: 50, preco_medio: 62.0 },
 ])).error, 'inserir acao')
+// Ações e ETFs dos EUA (preço médio em US$).
+ok((await supabase.from('acao_exterior').insert([
+  { tenant_id, ticker: 'AAPL', quantidade: 12, preco_medio: 172.4 },
+  { tenant_id, ticker: 'MSFT', quantidade: 5, preco_medio: 338.1 },
+  { tenant_id, ticker: 'VOO', quantidade: 8.5, preco_medio: 431.0 },
+  { tenant_id, ticker: 'BRK-B', quantidade: 4, preco_medio: 362.0 },
+])).error, 'inserir acao_exterior')
 ok((await supabase.from('fii').insert([
   { tenant_id, ticker: 'MXRF11', quantidade: 300, preco_medio: 10.1 },
   { tenant_id, ticker: 'BTLG11', quantidade: 20, preco_medio: 98.5 },
@@ -344,12 +351,13 @@ const consorcios = await inserir('consorcio', [
 ok((await supabase.from('consorcio_reajuste').insert([
   { tenant_id, consorcio_id: consorcios.find((c) => c.nome === 'Apartamento').id, a_partir_parcela: 13, valor_parcela: 1720 },
 ])).error, 'inserir consorcio_reajuste')
-console.log('Ações, FIIs, renda fixa, cripto e consórcios')
+console.log('Ações (B3 e EUA), FIIs, renda fixa, cripto e consórcios')
 
 // ---- 9) patrimônio: bens manuais e automáticos, com histórico -----------
 // Automáticos: os mesmos 5 que o app cria (ordem negativa = antes dos manuais).
 const ORIGENS = [
   { origem: 'acao', name: 'Ações', moeda: 'BRL' },
+  { origem: 'exterior', name: 'Ações internacionais', moeda: 'USD' },
   { origem: 'fii', name: 'FIIs', moeda: 'BRL' },
   { origem: 'renda_fixa', name: 'Renda Fixa', moeda: 'BRL' },
   { origem: 'cripto', name: 'Cripto', moeda: 'USD' },
@@ -380,6 +388,7 @@ MESES.forEach((m, i) => {
   foto('Carro', 68000 * Math.pow(0.992, i))
   foto('Conta Banco Antigo', m >= ym(A1, 6) ? 0 : 2500 + entre(-200, 200))
   foto('acao', (24000 - n * 260) * (1 + entre(-0.04, 0.04)))
+  foto('exterior', (10500 - n * 190) * (1 + entre(-0.03, 0.03)))
   foto('fii', 9300 - n * 140 + entre(-150, 150))
   foto('renda_fixa', 24960 - n * 330)
   foto('cripto', Math.max(800, 4330 - n * 110 + entre(-450, 450)))

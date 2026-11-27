@@ -1,9 +1,11 @@
 import { withAuth } from '@/server/http'
-import { buscarAtivosB3 } from '@/server/cotacao'
+import { buscarAtivosB3, buscarAtivosExterior } from '@/server/cotacao'
 
-// GET ?q=PETR -> [{ ticker, nome, descricao, fii, preco }]
+// GET ?q=PETR             -> ativos da B3   [{ ticker, nome, descricao, fii, preco }]
+// GET ?q=apple&mercado=exterior -> ações e ETFs dos EUA (preço em US$)
 // Exige login (não é um proxy aberto pro Yahoo).
 export function GET(request: Request) {
-  const q = new URL(request.url).searchParams.get('q') ?? ''
-  return withAuth(() => buscarAtivosB3(q))
+  const params = new URL(request.url).searchParams
+  const q = params.get('q') ?? ''
+  return withAuth(() => (params.get('mercado') === 'exterior' ? buscarAtivosExterior(q) : buscarAtivosB3(q)))
 }

@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import {
+  Globe,
   LayoutDashboard,
   Wallet,
   ArrowUpRight,
@@ -61,6 +62,8 @@ export default function DashboardClient() {
   const [fiiQuotes, setFiiQuotes] = useState<Quotes>({})
   const [acoes, setAcoes] = useState<Fii[]>([])
   const [acaoQuotes, setAcaoQuotes] = useState<Quotes>({})
+  const [exterior, setExterior] = useState<Fii[]>([])
+  const [exteriorQuotes, setExteriorQuotes] = useState<Quotes>({})
   const [rendaFixa, setRendaFixa] = useState<FixedIncome[]>([])
   const [cryptos, setCryptos] = useState<CryptoSummary[]>([])
   const [plano, setPlano] = useState<{ grupos: Grupo[]; itens: Item[] }>({ grupos: [], itens: [] })
@@ -94,7 +97,8 @@ export default function DashboardClient() {
       api('/api/anual/estrutura'),
       api('/api/fixed-income'),
       api('/api/acao'),
-    ]).then(([p, s, f, c, b, rf, ac]) => {
+      api('/api/exterior'),
+    ]).then(([p, s, f, c, b, rf, ac, ex]) => {
       setPlaces(p)
       setSnaps(s)
       setFiis(f)
@@ -102,6 +106,7 @@ export default function DashboardClient() {
       setPlano(b)
       setRendaFixa(rf)
       setAcoes(ac)
+      setExterior(ex)
     }).catch(falhou)
     sincronizarPatrimonio()
       .then((atualizou) => {
@@ -132,6 +137,15 @@ export default function DashboardClient() {
       .catch(() => {})
   }, [tickersAcoes, api])
 
+  // Cotação das ações internacionais (em US$).
+  const tickersExterior = useMemo(() => exterior.map((a) => a.ticker).join(','), [exterior])
+  useEffect(() => {
+    if (!tickersExterior) return
+    api(`/api/exterior/quote?tickers=${tickersExterior}`)
+      .then((d) => setExteriorQuotes(d.precos ?? {}))
+      .catch(() => {})
+  }, [tickersExterior, api])
+
   // Lançamentos do mês selecionado.
   useEffect(() => {
     api(`/api/transaction?de=${mes}-01&ate=${fimDoMes(mes)}`).then(setTxs).catch(falhou)
@@ -157,6 +171,7 @@ export default function DashboardClient() {
 
   const fii = fiiTotais(fiis, fiiQuotes)
   const acao = fiiTotais(acoes, acaoQuotes)
+  const ext = fiiTotais(exterior, exteriorQuotes) // em US$
   const rf = rfTotais(rendaFixa)
   const cryptoAno = cryptos.filter((c) => c.ano === ANO_ATUAL)
   const cy = cryptoTotais(cryptoAno)
@@ -187,7 +202,7 @@ export default function DashboardClient() {
         </p>
       )}
       {/* Patrimônio em destaque */}
-      <div className="mb-5 grid gap-3 md:grid-cols-2 xl:grid-cols-5">
+      <div className={`mb-5 grid gap-3 md:grid-cols-2 ${exterior.length ? 'lg:grid-cols-3 2xl:grid-cols-6' : 'xl:grid-cols-5'}`}>
         <StatCard
           label={`Patrimônio (${rotuloMes(patMes)})`}
           value={formatBRL(patAtual)}
@@ -206,6 +221,15 @@ export default function DashboardClient() {
           accent={acao.resultado >= 0 ? 'success' : 'destructive'}
           sub={`L/P ${acao.resultado >= 0 ? '+' : ''}${formatBRL(acao.resultado)}`}
         />
+        {exterior.length > 0 && (
+          <StatCard
+            label="Internacional (valor atual)"
+            value={formatBRL(ext.atual * rates.USD)}
+            icon={Globe}
+            accent={ext.resultado >= 0 ? 'success' : 'destructive'}
+            sub={`${ext.atual.toLocaleString('pt-BR', { style: 'currency', currency: 'USD' })} · L/P ${ext.resultado >= 0 ? '+' : ''}${ext.resultado.toLocaleString('pt-BR', { style: 'currency', currency: 'USD' })}`}
+          />
+        )}
         <StatCard
           label="FIIs (valor atual)"
           value={formatBRL(fii.atual)}
@@ -327,7 +351,7 @@ export default function DashboardClient() {
           <Link
             key={to}
             href={to}
-            className="group flex items-center gap-2.5 rounded-xl border border-border bg-card px-4 py-3 text-sm font-medium transition-colors hover:border-primary/30 hover:bg-accent"
+            className="vidro group flex items-center gap-2.5 rounded-xl px-4 py-3 text-sm font-medium transition-colors hover:border-primary/30 hover:bg-accent"
           >
             <Icon className="h-4 w-4 text-muted-foreground transition-colors group-hover:text-primary" />
             {label}

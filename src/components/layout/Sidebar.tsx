@@ -14,6 +14,7 @@ import {
   Sparkles,
   BarChart3,
   CalendarRange,
+  Globe,
   Handshake,
   Download,
   LogOut,
@@ -69,6 +70,7 @@ const secoes: Secao[] = [
     titulo: 'Investimentos',
     itens: [
       { to: '/acoes', label: 'Ações', icon: CandlestickChart },
+      { to: '/exterior', label: 'Internacional', icon: Globe },
       { to: '/fii', label: 'FIIs', icon: Building2 },
       { to: '/renda-fixa', label: 'Renda Fixa', icon: Landmark },
       { to: '/cripto', label: 'Cripto', icon: Bitcoin },
@@ -152,7 +154,8 @@ export function Sidebar({ aberto = false, onFechar }: { aberto?: boolean; onFech
       <aside
         className={cn(
           'fixed inset-y-0 left-0 z-50 flex w-72 max-w-[85vw] shrink-0 flex-col overflow-hidden bg-sidebar text-sidebar-foreground shadow-2xl transition-transform duration-200',
-          'md:relative md:z-auto md:w-64 md:translate-x-0 md:shadow-none',
+          // Borda clara e sombra pra direita: separa o menu do conteúdo (no escuro, principalmente).
+          'md:relative md:z-auto md:w-64 md:translate-x-0 md:border-r md:border-white/[0.07] md:shadow-[10px_0_36px_-14px_rgba(0,0,0,0.55)]',
           aberto ? 'translate-x-0' : '-translate-x-full',
         )}
       >
@@ -173,7 +176,7 @@ export function Sidebar({ aberto = false, onFechar }: { aberto?: boolean; onFech
         </div>
 
         {/* Navegação */}
-        <nav className="relative flex-1 space-y-5 overflow-y-auto px-3 pb-3">
+        <nav className="relative flex-1 space-y-5 overflow-y-auto px-3 pb-3 [scrollbar-color:rgba(255,255,255,0.14)_transparent] [scrollbar-width:thin]">
           {secoes.map((secao) => (
             <div key={secao.titulo}>
               <div className="px-3 pb-1.5 text-[10.5px] font-semibold uppercase tracking-[0.12em] text-sidebar-foreground/40">

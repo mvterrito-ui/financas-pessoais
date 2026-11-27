@@ -12,13 +12,14 @@ import { cn } from '@/lib/utils'
 import { formatBRL } from '@/server/fluxo/fluxo.calc'
 import type { AtivoB3 } from '@/server/cotacao'
 
-export type TipoAtivo = 'acao' | 'fii'
+export type TipoAtivo = 'acao' | 'fii' | 'exterior'
 export type NovoAtivo = { ticker: string; quantidade: number; preco_medio: number }
 
-const ROTULO: Record<TipoAtivo, string> = { acao: 'ação', fii: 'FII' }
+const ROTULO: Record<TipoAtivo, string> = { acao: 'ação', fii: 'FII', exterior: 'ação ou ETF dos EUA' }
+const fmtUSD = (v: number) => v.toLocaleString('pt-BR', { style: 'currency', currency: 'USD' })
 
 /**
- * Cadastro de Ação/FII com BUSCA: enquanto digita o código, sugere ativos da
+ * Cadastro de Ação/FII/ação dos EUA com BUSCA: enquanto digita o código, sugere ativos da
  * B3 (nome + preço atual) e mostra claramente qual foi encontrado — pra não
  * cadastrar o ticker errado. Avisa se o tipo não bate (FII na tela de ações…).
  */
@@ -48,7 +49,12 @@ export function NovoAtivoDialog({
   const [salvando, setSalvando] = useState(false)
   const [erro, setErro] = useState<string | null>(null)
 
-  const codigo = termo.trim().toUpperCase()
+  const exterior = tipo === 'exterior'
+  const onde = exterior ? 'nas bolsas dos EUA' : 'na B3'
+  const fmtPreco = exterior ? fmtUSD : formatBRL
+  // No exterior a busca aceita nome (ex.: "apple"); o código vira maiúsculo só no envio.
+  const codigo = exterior ? termo.trim() : termo.trim().toUpperCase()
+  const codigoFinal = codigo.toUpperCase()
   const buscando = codigo.length >= 3 && buscouPor !== codigo && !escolhido
 
   // Busca com atraso (debounce) — o estado só muda quando a resposta chega.
@@ -57,13 +63,13 @@ export function NovoAtivoDialog({
     let vivo = true
     const t = setTimeout(async () => {
       try {
-        const res = await fetch(`/api/ativos/busca?q=${encodeURIComponent(codigo)}`)
+        const res = await fetch(`/api/ativos/busca?q=${encodeURIComponent(codigo)}${exterior ? '&mercado=exterior' : ''}`)
         const lista = res.ok ? ((await res.json()) as AtivoB3[]) : []
         if (!vivo) return
         setResultados(lista)
         setBuscouPor(codigo)
         // Código digitado inteiro e existente -> já confirma sozinho.
-        const exato = lista.find((a) => a.ticker === codigo)
+        const exato = lista.find((a) => a.ticker === codigoFinal)
         if (exato) setEscolhido(exato)
       } catch {
         if (vivo) setBuscouPor(codigo)
@@ -73,7 +79,7 @@ export function NovoAtivoDialog({
       vivo = false
       clearTimeout(t)
     }
-  }, [codigo, open, escolhido])
+  }, [codigo, codigoFinal, open, escolhido, exterior])
 
   function fechar() {
     setTermo('')
@@ -92,20 +98,20 @@ export function NovoAtivoDialog({
   }
 
   const naoAchou = codigo.length >= 3 && buscouPor === codigo && !escolhido
-  const tipoErrado = escolhido && (tipo === 'fii' ? !escolhido.fii : escolhido.fii)
+  const tipoErrado = escolhido && !exterior && (tipo === 'fii' ? !escolhido.fii : escolhido.fii)
 
   async function enviar(e: FormEvent) {
     e.preventDefault()
     if (!codigo) return setErro('Informe o código')
     if (
       !escolhido &&
-      !confirm(`Não encontramos "${codigo}" na B3. Cadastrar mesmo assim? (sem cotação ao vivo, se o código estiver errado)`)
+      !confirm(`Não encontramos "${codigoFinal}" ${onde}. Cadastrar mesmo assim? (sem cotação ao vivo, se o código estiver errado)`)
     )
       return
     setSalvando(true)
     setErro(null)
     try {
-      await onSalvar({ ticker: codigo, quantidade: Number(qtd) || 0, preco_medio: Number(preco) || 0 })
+      await onSalvar({ ticker: escolhido?.ticker ?? codigoFinal, quantidade: Number(qtd) || 0, preco_medio: Number(preco) || 0 })
       fechar()
     } catch (err) {
       setErro((err as Error).message)
@@ -127,7 +133,7 @@ export function NovoAtivoDialog({
               autoFocus
               autoComplete="off"
               placeholder={`Ex.: ${exemplo} ou parte do nome`}
-              className="pl-9 uppercase placeholder:normal-case"
+              className={cn('pl-9', !exterior && 'uppercase placeholder:normal-case')}
               value={termo}
               onChange={(e) => {
                 setTermo(e.target.value)
@@ -147,14 +153,14 @@ export function NovoAtivoDialog({
                 <div className="font-semibold text-emerald-900">
                   Encontrado: {escolhido.ticker}
                   {escolhido.preco !== null && (
-                    <span className="font-normal text-emerald-800"> · {formatBRL(escolhido.preco)} agora</span>
+                    <span className="font-normal text-emerald-800"> · {fmtPreco(escolhido.preco)} agora</span>
                   )}
                 </div>
                 <div className="truncate text-emerald-900/80" title={escolhido.nome}>
                   {escolhido.nome}
                 </div>
                 <div className="text-xs text-emerald-900/60">
-                  {escolhido.descricao} · {escolhido.fii ? 'Fundo imobiliário' : 'Ação'}
+                  {escolhido.descricao} · {escolhido.fii ? 'Fundo imobiliário' : escolhido.etf ? 'ETF' : 'Ação'}
                 </div>
               </div>
             </div>
@@ -185,14 +191,14 @@ export function NovoAtivoDialog({
                     <span
                       className={cn(
                         'shrink-0 rounded-full px-2 py-0.5 text-[10px] font-semibold',
-                        a.fii ? 'bg-sky-50 text-sky-700' : 'bg-muted text-muted-foreground',
+                        a.fii || a.etf ? 'bg-sky-50 text-sky-700' : 'bg-muted text-muted-foreground',
                       )}
                     >
-                      {a.fii ? 'FII' : 'Ação'}
+                      {a.fii ? 'FII' : a.etf ? 'ETF' : 'Ação'}
                     </span>
                     {a.preco !== null && (
                       <span className="w-20 shrink-0 text-right text-xs tabular-nums text-muted-foreground">
-                        {formatBRL(a.preco)}
+                        {fmtPreco(a.preco)}
                       </span>
                     )}
                   </button>
@@ -203,7 +209,7 @@ export function NovoAtivoDialog({
           {naoAchou && resultados.length === 0 && (
             <p className="flex items-center gap-1.5 text-xs font-medium text-amber-700">
               <TriangleAlert className="h-3.5 w-3.5" />
-              Não encontramos &quot;{codigo}&quot; na B3. Confira o código.
+              Não encontramos &quot;{codigo}&quot; {onde}. Confira o código ou o nome.
             </p>
           )}
           {codigo.length > 0 && codigo.length < 3 && (
@@ -214,11 +220,11 @@ export function NovoAtivoDialog({
         <div className="grid grid-cols-2 gap-3">
           <div className="space-y-1.5">
             <Label htmlFor="ativo-qtd">{qtdLabel}</Label>
-            <NumberField id="ativo-qtd" casas={4} placeholder="0" value={qtd} onValueChange={setQtd} />
+            <NumberField id="ativo-qtd" casas={exterior ? 6 : 4} placeholder="0" value={qtd} onValueChange={setQtd} />
           </div>
           <div className="space-y-1.5">
             <Label htmlFor="ativo-preco">Preço médio</Label>
-            <MoneyInput id="ativo-preco" prefixo="R$" placeholder="0,00" value={preco} onValueChange={setPreco} />
+            <MoneyInput id="ativo-preco" prefixo={exterior ? 'US$' : 'R$'} placeholder="0,00" value={preco} onValueChange={setPreco} />
           </div>
         </div>
 

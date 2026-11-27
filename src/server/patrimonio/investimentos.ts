@@ -1,5 +1,5 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
-import { precosB3 } from '@/server/cotacao'
+import { precosB3, precosExterior } from '@/server/cotacao'
 import { ok } from '@/server/fluxo/crud'
 import { totais as carteiraTotais, type Fii } from '@/server/fii/fii.calc'
 import { totais as rfTotais, type FixedIncome } from '@/server/renda-fixa/renda-fixa.calc'
@@ -16,7 +16,7 @@ import { ORIGENS, mesAtualBR, type Origem } from './patrimonio.calc'
 const centavos = (n: number) => Math.round(Math.max(0, n) * 100) / 100
 
 
-// Garante os 4 lugares automáticos do tenant (cria na 1ª vez).
+// Garante os lugares automáticos do tenant (cria na 1ª vez).
 // unique (tenant_id, origem) + ignoreDuplicates => seguro em chamadas paralelas.
 async function garantirLugares(sb: SupabaseClient, tenantId: string) {
   ok(
@@ -41,16 +41,17 @@ async function garantirLugares(sb: SupabaseClient, tenantId: string) {
   return Object.fromEntries(lugares.map((p) => [p.origem, p.id])) as Record<Origem, string>
 }
 
-// Valor de hoje de cada módulo, na moeda do lugar (cripto em US$, resto em R$).
+// Valor de hoje de cada módulo, na moeda do lugar (cripto e exterior em US$, resto em R$).
 async function valoresAtuais(
   sb: SupabaseClient,
   tenantId: string,
 ): Promise<Record<Origem, number | null>> {
   const ativos = (tabela: string) =>
     sb.from(tabela).select('*').eq('tenant_id', tenantId).eq('ativo', true)
-  const [fiis, acoes, rf, cripto, consorcios, reajustes] = await Promise.all([
+  const [fiis, acoes, exterior, rf, cripto, consorcios, reajustes] = await Promise.all([
     ativos('fii').then(ok) as Promise<Fii[]>,
     ativos('acao').then(ok) as Promise<Fii[]>,
+    ativos('acao_exterior').then(ok) as Promise<Fii[]>,
     ativos('fixed_income').then(ok) as Promise<FixedIncome[]>,
     sb.from('crypto_summary').select('*').eq('tenant_id', tenantId).then(ok) as Promise<CryptoSummary[]>,
     ativos('consorcio').then(ok) as Promise<Consorcio[]>,
@@ -60,14 +61,18 @@ async function valoresAtuais(
       .eq('tenant_id', tenantId)
       .then(ok) as Promise<Reajuste[]>,
   ])
-  const quotes = await precosB3([...fiis, ...acoes].map((f) => f.ticker))
+  const [quotes, quotesExterior] = await Promise.all([
+    precosB3([...fiis, ...acoes].map((f) => f.ticker)),
+    precosExterior(exterior.map((f) => f.ticker)),
+  ])
   // Se faltou cotação de alguma posição (Yahoo fora/limite), o cálculo cairia
   // no preço médio e SOBRESCREVERIA a foto do mês com um valor errado. Nesse
   // caso a origem fica de fora (null) e a última foto boa é mantida.
-  const semCotacao = (lista: Fii[]) =>
-    lista.some((f) => Number(f.quantidade) > 0 && quotes[f.ticker.toUpperCase()] === undefined)
+  const semCotacao = (lista: Fii[], q = quotes) =>
+    lista.some((f) => Number(f.quantidade) > 0 && q[f.ticker.toUpperCase()] === undefined)
   return {
     acao: semCotacao(acoes) ? null : carteiraTotais(acoes, quotes).atual,
+    exterior: semCotacao(exterior, quotesExterior) ? null : carteiraTotais(exterior, quotesExterior).atual,
     fii: semCotacao(fiis) ? null : carteiraTotais(fiis, quotes).atual,
     renda_fixa: rfTotais(rf).atual,
     cripto: criptoValor(cripto),

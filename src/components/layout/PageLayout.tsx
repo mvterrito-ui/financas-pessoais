@@ -24,7 +24,7 @@ export function PageLayout({
   const abrirMenu = useAbrirMenu()
   return (
       <div className="flex flex-1 flex-col overflow-hidden">
-        <header className="relative z-10 flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-b border-border/70 bg-card/80 px-4 py-3 backdrop-blur-md md:px-8 md:py-4">
+        <header className="relative z-10 flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-b border-[var(--vidro-borda)] bg-[var(--vidro-bg)] px-4 py-3 shadow-[inset_0_-1px_0_var(--color-border)] backdrop-blur-xl backdrop-saturate-150 md:px-8 md:py-4">
           <div className="flex min-w-0 items-center gap-2.5 md:gap-3">
             <button
               type="button"

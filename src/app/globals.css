@@ -1,7 +1,7 @@
 @import "tailwindcss";
 
 /* =====================================================================
-   Design system — paleta Esmeralda + Grafite (tema claro, clean).
+   Design system — paleta Esmeralda + Grafite, com fundo pérola no claro.
    Cada token vira utilitário do Tailwind: bg-primary, text-muted-foreground,
    border-border, bg-sidebar, etc. (e aceitam opacidade: bg-primary/10).
    ===================================================================== */
@@ -12,22 +12,22 @@
 @theme {
   --radius: 0.75rem;
 
-  --color-background: #f5f8f7; /* off-white com leve tom verde */
-  --color-foreground: #0f172a; /* grafite no texto */
+  --color-background: #ece8de; /* pérola mais funda: dá relevo aos cards de vidro */
+  --color-foreground: #17201c; /* grafite esverdeado no texto */
 
-  --color-card: #ffffff;
-  --color-card-foreground: #0f172a;
+  --color-card: #fbf9f4; /* pérola */
+  --color-card-foreground: #17201c;
 
   --color-primary: #059669; /* esmeralda */
   --color-primary-foreground: #ffffff;
 
-  --color-secondary: #ecfdf5;
+  --color-secondary: #e6f4ec;
   --color-secondary-foreground: #065f46;
 
-  --color-muted: #f1f5f9;
-  --color-muted-foreground: #64748b;
+  --color-muted: #f1ede4;
+  --color-muted-foreground: #66665e;
 
-  --color-accent: #ecfdf5;
+  --color-accent: #e6f4ec;
   --color-accent-foreground: #065f46;
 
   --color-destructive: #dc2626; /* vermelho saída */
@@ -36,8 +36,8 @@
   --color-success: #059669; /* verde entrada */
   --color-warning: #f59e0b;
 
-  --color-border: #e2e8f0;
-  --color-input: #e2e8f0;
+  --color-border: #e0d9cb;
+  --color-input: #d9d1c1;
   --color-ring: #059669;
 
   /* Sidebar sempre escura (grafite esverdeado) */
@@ -65,20 +65,32 @@
   --serie-4: #eda100;
   --serie-5: #e87ba4;
   --serie-outros: #a3a8a6;
+
+  /* vidro (cards, cabeçalho, janelas): translúcido sobre o fundo com brilho */
+  --vidro-bg: rgba(251, 249, 244, 0.6);
+  --vidro-bg-forte: rgba(251, 249, 244, 0.88);
+  --vidro-borda: rgba(255, 255, 255, 0.8);
+  --vidro-brilho: rgba(255, 255, 255, 0.95);
+  --vidro-sombra: 0 1px 2px rgba(64, 52, 30, 0.05), 0 16px 36px -18px rgba(64, 52, 30, 0.25);
+  --fundo-brilho:
+    radial-gradient(900px 520px at 88% -8%, rgba(16, 185, 129, 0.18), transparent 62%),
+    radial-gradient(760px 520px at -5% 105%, rgba(20, 184, 166, 0.12), transparent 60%),
+    radial-gradient(640px 420px at 48% 42%, rgba(214, 178, 110, 0.12), transparent 70%);
 }
 
 :root[data-theme='dark'] {
   color-scheme: dark;
 
-  --color-background: #0a100e;
+  /* conteúdo um tom acima do menu (#050b09): os dois não se misturam */
+  --color-background: #101815;
   --color-foreground: #e6edea;
-  --color-card: #111916;
+  --color-card: #151f1b;
   --color-card-foreground: #e6edea;
   --color-primary: #34d399;
   --color-primary-foreground: #04281b;
   --color-secondary: #10261d;
   --color-secondary-foreground: #a7f3d0;
-  --color-muted: #18221f;
+  --color-muted: #1b2622;
   --color-muted-foreground: #93a39d;
   --color-accent: #14271f;
   --color-accent-foreground: #a7f3d0;
@@ -86,10 +98,10 @@
   --color-destructive-foreground: #1f0a0a;
   --color-success: #34d399;
   --color-warning: #fbbf24;
-  --color-border: #22302b;
-  --color-input: #2b3b35;
+  --color-border: #26352f;
+  --color-input: #2e3f38;
   --color-ring: #34d399;
-  --color-sidebar: #060d0a;
+  --color-sidebar: #050b09;
 
   /* tons "de fundo claro" viram fundos escuros; "de texto escuro" viram claros */
   --color-emerald-50: #0f2a20;
@@ -116,6 +128,33 @@
   --serie-4: #c98500;
   --serie-5: #d55181;
   --serie-outros: #5c6460;
+
+  --vidro-bg: rgba(24, 35, 31, 0.55);
+  --vidro-bg-forte: rgba(19, 29, 25, 0.9);
+  --vidro-borda: rgba(255, 255, 255, 0.075);
+  --vidro-brilho: rgba(255, 255, 255, 0.08);
+  --vidro-sombra: 0 1px 2px rgba(0, 0, 0, 0.35), 0 20px 44px -20px rgba(0, 0, 0, 0.75);
+  --fundo-brilho:
+    radial-gradient(900px 520px at 88% -8%, rgba(52, 211, 153, 0.15), transparent 62%),
+    radial-gradient(760px 520px at -5% 105%, rgba(45, 212, 191, 0.08), transparent 60%),
+    radial-gradient(640px 420px at 48% 42%, rgba(16, 185, 129, 0.05), transparent 70%);
+}
+
+/* Vidro: fundo translúcido + desfoque do que está atrás + borda e brilho no topo. */
+@utility vidro {
+  background-color: var(--vidro-bg);
+  -webkit-backdrop-filter: blur(20px) saturate(1.5);
+  backdrop-filter: blur(20px) saturate(1.5);
+  border: 1px solid var(--vidro-borda);
+  box-shadow: inset 0 1px 0 var(--vidro-brilho), var(--vidro-sombra);
+}
+/* Mais opaco, pra janelas e menus sobre o conteúdo (texto sempre legível). */
+@utility vidro-forte {
+  background-color: var(--vidro-bg-forte);
+  -webkit-backdrop-filter: blur(24px) saturate(1.6);
+  backdrop-filter: blur(24px) saturate(1.6);
+  border: 1px solid var(--vidro-borda);
+  box-shadow: inset 0 1px 0 var(--vidro-brilho), var(--vidro-sombra);
 }
 
 @keyframes fade-in {
@@ -132,8 +171,8 @@
 @layer base {
   body {
     background-color: var(--color-background);
-    /* brilho esmeralda bem sutil no topo (mesma linguagem do login) */
-    background-image: radial-gradient(1100px 420px at 75% -160px, rgba(16, 185, 129, 0.09), transparent 70%);
+    /* manchas de luz (esmeralda, turquesa e pérola): é o que o vidro desfoca */
+    background-image: var(--fundo-brilho);
     transition: background-color 0.2s ease, color 0.2s ease;
     background-attachment: fixed;
     color: var(--color-foreground);

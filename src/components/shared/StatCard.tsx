@@ -55,7 +55,7 @@ export function StatCard({
 }: StatCardProps) {
   if (highlight) {
     return (
-      <div className="relative overflow-hidden rounded-2xl bg-sidebar p-4 text-white shadow-[0_8px_30px_-12px_rgba(6,78,59,0.55)] ring-1 ring-black/5">
+      <div className="relative overflow-hidden rounded-2xl bg-sidebar p-4 text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.1),0_8px_30px_-12px_rgba(6,78,59,0.55)] ring-1 ring-white/[0.06]">
         <div
           aria-hidden
           className="pointer-events-none absolute inset-0"

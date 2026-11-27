@@ -18,6 +18,7 @@ export const TABELAS_BACKUP = [
   'wealth_place',
   'wealth_snapshot',
   'acao',
+  'acao_exterior',
   'fii',
   'fixed_income',
   'crypto_item',
