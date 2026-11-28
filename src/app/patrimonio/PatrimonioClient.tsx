@@ -110,7 +110,7 @@ export default function PatrimonioClient() {
     () => places.filter((p) => !ehAutomatico(p) && !ehMoeda(p)),
     [places],
   )
-  // Contas em dólar/euro: editadas só na tela Moeda; aqui vira uma linha com o total.
+  // Contas em dólar/euro: editadas só em Moeda estrangeira; aqui vira uma linha com o total.
   const contasMoeda = useMemo(() => places.filter(ehMoeda), [places])
   const manuais = useMemo(
     () => todosManuais.filter((p) => visivelNoMes(p, mesData)),
@@ -307,14 +307,14 @@ export default function PatrimonioClient() {
               <Link
                 href="/moeda"
                 className="group flex items-center justify-between gap-3 px-4 py-3.5 transition-colors hover:bg-muted/30"
-                title="Editar em Moeda"
+                title="Editar em Moeda estrangeira"
               >
                 <span className="flex min-w-0 items-center gap-3">
                   <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-muted text-muted-foreground">
                     <Coins className="h-[18px] w-[18px]" />
                   </span>
                   <span className="min-w-0">
-                    <span className="block truncate font-medium">Moeda</span>
+                    <span className="block truncate font-medium">Moeda estrangeira</span>
                     <span className="block text-xs text-muted-foreground group-hover:text-primary">
                       {contasMoeda.length} {contasMoeda.length === 1 ? 'conta' : 'contas'} · editar
                     </span>

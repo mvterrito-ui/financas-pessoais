@@ -59,7 +59,7 @@ export default function MoedaClient() {
 
   async function novaConta() {
     const v = await ask({
-      title: 'Nova conta em moeda',
+      title: 'Nova conta em moeda estrangeira',
       fields: [
         { name: 'name', label: 'Nome', placeholder: 'Wise, Revolut, dólar em espécie...' },
         {
@@ -87,7 +87,7 @@ export default function MoedaClient() {
 
   return (
     <PageLayout
-      title="Moeda"
+      title="Moeda estrangeira"
       description="Dinheiro em dólar e euro, convertido pela cotação do dia"
       icon={Coins}
       actions={
@@ -114,7 +114,7 @@ export default function MoedaClient() {
       {contas.length === 0 ? (
         <EmptyState
           icon={Coins}
-          titulo="Nenhuma conta em moeda"
+          titulo="Nenhuma conta em moeda estrangeira"
           descricao="Cadastre contas em dólar ou euro. O valor entra no Patrimônio convertido pela cotação do dia."
           acao={
             <Button onClick={novaConta}>

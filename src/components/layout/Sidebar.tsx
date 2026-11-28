@@ -75,7 +75,7 @@ const secoes: Secao[] = [
       { to: '/fii', label: 'FIIs', icon: Building2 },
       { to: '/renda-fixa', label: 'Renda Fixa', icon: Landmark },
       { to: '/cripto', label: 'Cripto', icon: Bitcoin },
-      { to: '/moeda', label: 'Moeda', icon: Coins },
+      { to: '/moeda', label: 'Moeda estrangeira', icon: Coins },
       { to: '/consorcios', label: 'Consórcios', icon: Handshake },
     ],
   },
