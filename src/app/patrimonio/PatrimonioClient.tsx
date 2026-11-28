@@ -4,6 +4,7 @@ import { useCallback, useMemo, useState } from 'react'
 import Link from 'next/link'
 import {
   Globe,
+  Coins,
   TrendingUp,
   TrendingDown,
   Landmark,
@@ -109,12 +110,8 @@ export default function PatrimonioClient() {
     () => places.filter((p) => !ehAutomatico(p) && !ehMoeda(p)),
     [places],
   )
-  // Contas em dólar/euro: ficam dentro de Investimentos (e também na tela Moeda).
+  // Contas em dólar/euro: editadas só na tela Moeda; aqui vira uma linha com o total.
   const contasMoeda = useMemo(() => places.filter(ehMoeda), [places])
-  const contasMoedaVisiveis = useMemo(
-    () => contasMoeda.filter((p) => visivelNoMes(p, mesData)),
-    [contasMoeda, mesData],
-  )
   const manuais = useMemo(
     () => todosManuais.filter((p) => visivelNoMes(p, mesData)),
     [todosManuais, mesData],
@@ -306,23 +303,46 @@ export default function PatrimonioClient() {
                 </Link>
               )
             })}
-            {/* Contas em dólar/euro: editáveis aqui e na tela Moeda */}
-            {contasMoedaVisiveis.map((p) => (
-              <LinhaBem
-                key={p.id}
-                place={p}
-                valor={valores[p.id] ?? ''}
-                anterior={anteriores.get(p.id) ?? null}
-                rates={rates}
-                status={status[p.id]}
-                onChange={(val) => editar(p.id, val)}
-                onSave={() => salvar(p.id)}
-                onMoeda={(m) => mudarMoeda(p.id, m)}
-                onHide={() => ocultarLugar(p, true)}
-                onRemove={() => removerLugar(p)}
-                onRename={() => renomear(p)}
-              />
-            ))}
+            {contasMoeda.length > 0 && (
+              <Link
+                href="/moeda"
+                className="group flex items-center justify-between gap-3 px-4 py-3.5 transition-colors hover:bg-muted/30"
+                title="Editar em Moeda"
+              >
+                <span className="flex min-w-0 items-center gap-3">
+                  <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-muted text-muted-foreground">
+                    <Coins className="h-[18px] w-[18px]" />
+                  </span>
+                  <span className="min-w-0">
+                    <span className="block truncate font-medium">Moeda</span>
+                    <span className="block text-xs text-muted-foreground group-hover:text-primary">
+                      {contasMoeda.length} {contasMoeda.length === 1 ? 'conta' : 'contas'} · editar
+                    </span>
+                  </span>
+                </span>
+                <span className="flex items-center gap-1">
+                  <span className="flex flex-col items-end">
+                    <span className="text-base font-semibold tabular-nums">
+                      {formatBRL(somaBRL(contasMoeda))}
+                    </span>
+                    <span className="text-[10px] text-muted-foreground">
+                      {(['USD', 'EUR'] as const)
+                        .map((m) => {
+                          const doTipo = contasMoeda.filter((p) => p.moeda === m)
+                          if (!doTipo.length) return null
+                          return fmtMoeda(
+                            doTipo.reduce((t, p) => t + (Number(valores[p.id]) || 0), 0),
+                            m,
+                          )
+                        })
+                        .filter(Boolean)
+                        .join(' · ')}
+                    </span>
+                  </span>
+                  <ChevronRight className="h-4 w-4 text-muted-foreground" />
+                </span>
+              </Link>
+            )}
           </div>
 
           {/* Outros bens: digitados à mão */}
