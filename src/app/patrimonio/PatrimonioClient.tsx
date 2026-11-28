@@ -164,6 +164,36 @@ export default function PatrimonioClient() {
     [snaps, moedaDoLugar, rates],
   )
 
+  // Uma série por investimento, nos mesmos meses do gráfico total (mês sem valor = 0).
+  const seriesInvest = useMemo(() => {
+    const meses = serie.map((p) => p.mes)
+    const somaPor = (ids: Set<string>) => {
+      const porMes = new Map<string, number>()
+      for (const s of snaps) {
+        if (!ids.has(s.place_id)) continue
+        const brl = emBRL(Number(s.valor), moedaDoLugar[s.place_id] ?? 'BRL', rates)
+        porMes.set(s.mes, (porMes.get(s.mes) ?? 0) + brl)
+      }
+      return meses.map((mes) => ({ mes, total: porMes.get(mes) ?? 0 }))
+    }
+    const grupos = [
+      ...autos.map((p) => {
+        const o = ORIGENS.find((x) => x.origem === p.origem)!
+        return { chave: p.id, nome: o.nome, href: o.href, icone: ICONE_ORIGEM[o.origem], ids: [p.id] }
+      }),
+      {
+        chave: 'moeda',
+        nome: 'Moeda estrangeira',
+        href: '/moeda',
+        icone: Coins,
+        ids: contasMoeda.map((p) => p.id),
+      },
+    ]
+    return grupos
+      .map((g) => ({ ...g, serie: somaPor(new Set(g.ids)) }))
+      .filter((g) => g.serie.slice(-12).some((p) => p.total !== 0))
+  }, [serie, snaps, autos, contasMoeda, moedaDoLugar, rates])
+
 
   async function renomear(p: WealthPlace) {
     const v = await ask({
@@ -426,19 +456,56 @@ export default function PatrimonioClient() {
           </div>
         </Card>
 
-        {/* Evolução (gráfico de barras CSS) */}
-        <Card className="min-w-0 p-4">
-          <div className="mb-4 text-sm font-medium text-muted-foreground">
-            Evolução do patrimônio (em real)
-          </div>
-          {serie.length === 0 ? (
-            <p className="py-10 text-center text-sm text-muted-foreground">
-              Preencha os valores de alguns meses pra ver a evolução.
-            </p>
-          ) : (
-            <EvolucaoBarras serie={serie} alturaBarra={180} />
-          )}
-        </Card>
+        {/* Evolução: total e, abaixo, um gráfico por investimento */}
+        <div className="flex min-w-0 flex-col gap-3">
+          <Card className="p-4">
+            <div className="mb-4 text-sm font-medium text-muted-foreground">
+              Evolução do patrimônio (em real)
+            </div>
+            {serie.length === 0 ? (
+              <p className="py-10 text-center text-sm text-muted-foreground">
+                Preencha os valores de alguns meses pra ver a evolução.
+              </p>
+            ) : (
+              <EvolucaoBarras serie={serie} alturaBarra={180} />
+            )}
+          </Card>
+
+          {seriesInvest.map((g) => {
+            const Icone = g.icone
+            const ultimo = g.serie[g.serie.length - 1]?.total ?? 0
+            const penultimo = g.serie[g.serie.length - 2]?.total ?? 0
+            const v = variacaoPct(ultimo, penultimo)
+            return (
+              <Card key={g.chave} className="px-4 pb-2 pt-3">
+                <div className="mb-1 flex items-center justify-between gap-3 text-sm">
+                  <Link
+                    href={g.href}
+                    className="flex min-w-0 items-center gap-2 font-medium hover:text-primary"
+                  >
+                    <Icone className="h-4 w-4 shrink-0 text-muted-foreground" />
+                    <span className="truncate">{g.nome}</span>
+                  </Link>
+                  <span className="flex items-baseline gap-2 tabular-nums">
+                    {v !== null && (
+                      <span
+                        className={cn(
+                          'text-xs',
+                          v >= 0 ? 'text-emerald-600 dark:text-emerald-400' : 'text-destructive',
+                        )}
+                      >
+                        {v >= 0 ? '+' : ''}
+                        {v.toLocaleString('pt-BR', { maximumFractionDigits: 1 })}%
+                      </span>
+                    )}
+                    <span className="font-semibold">{formatBRL(ultimo)}</span>
+                  </span>
+                </div>
+                <EvolucaoBarras serie={g.serie} alturaBarra={56} />
+              </Card>
+            )
+          })}
+        </div>
       </div>
     </PageLayout>
   )
