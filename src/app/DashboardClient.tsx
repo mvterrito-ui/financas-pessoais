@@ -1,6 +1,6 @@
 'use client'
 
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import {
@@ -18,6 +18,8 @@ import {
   ArrowLeftRight,
   Target,
   Repeat,
+  Handshake,
+  type LucideIcon,
 } from 'lucide-react'
 import { PageLayout } from '@/components/layout/PageLayout'
 import { StatCard } from '@/components/shared/StatCard'
@@ -43,12 +45,35 @@ import {
 } from '@/server/patrimonio/patrimonio.calc'
 import { totais as fiiTotais, type Fii, type Quotes } from '@/server/fii/fii.calc'
 import { totais as rfTotais, type FixedIncome } from '@/server/renda-fixa/renda-fixa.calc'
-import { totais as cryptoTotais, type CryptoSummary } from '@/server/cripto/cripto.calc'
+import type { CryptoSummary } from '@/server/cripto/cripto.calc'
+import { pagoEstimado, type Consorcio, type Reajuste } from '@/server/consorcio/consorcio.calc'
 import { metaFora, pctDaReceita, textoMeta, type Grupo, type Item } from '@/server/anual/anual.calc'
 import { sincronizarPatrimonio } from '@/lib/sincronizar'
 import { useCotacao } from '@/lib/useRates'
 
-const ANO_ATUAL = Number(hojeISO().slice(0, 4))
+// Colunas da linha de patrimônio + investimentos no desktop (um ao lado do outro).
+const COLUNAS: Record<number, string> = {
+  1: 'xl:grid-cols-1',
+  2: 'xl:grid-cols-2',
+  3: 'xl:grid-cols-3',
+  4: 'xl:grid-cols-4',
+  5: 'xl:grid-cols-5',
+  6: 'xl:grid-cols-6',
+  7: 'xl:grid-cols-7',
+  8: 'xl:grid-cols-8',
+}
+
+// L/P com sinal e cor (verde ganho, vermelho perda).
+function LP({ valor, rotulo = 'L/P', fmt = formatBRL }: { valor: number; rotulo?: string; fmt?: (n: number) => string }) {
+  return (
+    <span className={valor >= 0 ? 'text-emerald-600 dark:text-emerald-400' : 'text-destructive'}>
+      {rotulo} {valor >= 0 ? '+' : ''}
+      {fmt(valor)}
+    </span>
+  )
+}
+
+const usd = (n: number) => n.toLocaleString('pt-BR', { style: 'currency', currency: 'USD' })
 
 export default function DashboardClient() {
   const router = useRouter()
@@ -66,6 +91,8 @@ export default function DashboardClient() {
   const [exteriorQuotes, setExteriorQuotes] = useState<Quotes>({})
   const [rendaFixa, setRendaFixa] = useState<FixedIncome[]>([])
   const [cryptos, setCryptos] = useState<CryptoSummary[]>([])
+  const [consorcios, setConsorcios] = useState<Consorcio[]>([])
+  const [reajustes, setReajustes] = useState<Reajuste[]>([])
   const [plano, setPlano] = useState<{ grupos: Grupo[]; itens: Item[] }>({ grupos: [], itens: [] })
 
   const api = useCallback(
@@ -98,7 +125,9 @@ export default function DashboardClient() {
       api('/api/fixed-income'),
       api('/api/acao'),
       api('/api/exterior'),
-    ]).then(([p, s, f, c, b, rf, ac, ex]) => {
+      api('/api/consorcio'),
+      api('/api/consorcio/reajuste'),
+    ]).then(([p, s, f, c, b, rf, ac, ex, cs, rj]) => {
       setPlaces(p)
       setSnaps(s)
       setFiis(f)
@@ -107,6 +136,8 @@ export default function DashboardClient() {
       setRendaFixa(rf)
       setAcoes(ac)
       setExterior(ex)
+      setConsorcios(cs)
+      setReajustes(rj)
     }).catch(falhou)
     sincronizarPatrimonio()
       .then((atualizou) => {
@@ -173,8 +204,57 @@ export default function DashboardClient() {
   const acao = fiiTotais(acoes, acaoQuotes)
   const ext = fiiTotais(exterior, exteriorQuotes) // em US$
   const rf = rfTotais(rendaFixa)
-  const cryptoAno = cryptos.filter((c) => c.ano === ANO_ATUAL)
-  const cy = cryptoTotais(cryptoAno)
+  // Cripto: posição de hoje = linha do ano mais recente de cada corretora (US$).
+  const cy = useMemo(() => {
+    const ultima = new Map<string, CryptoSummary>()
+    for (const c of cryptos) {
+      const atual = ultima.get(c.exchange)
+      if (!atual || c.ano > atual.ano) ultima.set(c.exchange, c)
+    }
+    const linhas = [...ultima.values()]
+    const aplicado = linhas.reduce((t, c) => t + Number(c.aplicado), 0)
+    const resultado = linhas.reduce((t, c) => t + Number(c.resultado), 0)
+    return { aplicado, atual: aplicado + resultado, resultado }
+  }, [cryptos])
+  const consAtivos = consorcios.filter((c) => c.status !== 'encerrado')
+  const consPago = consAtivos.reduce((t, c) => t + pagoEstimado(c, reajustes), 0)
+
+  // Só os investimentos com dinheiro aplicado; valor atual em cima, L/P embaixo.
+  const investimentos: { chave: string; label: string; icon: LucideIcon; valor: number; sub: ReactNode }[] = [
+    { chave: 'acao', label: 'Ações', icon: CandlestickChart, valor: acao.atual, sub: <LP valor={acao.resultado} />, ok: acao.aplicado > 0 },
+    {
+      chave: 'exterior',
+      label: 'Internacional',
+      icon: Globe,
+      valor: ext.atual * rates.USD,
+      sub: (
+        <>
+          {usd(ext.atual)} · <LP valor={ext.resultado} fmt={usd} />
+        </>
+      ),
+      ok: ext.aplicado > 0,
+    },
+    { chave: 'fii', label: 'FIIs', icon: Building2, valor: fii.atual, sub: <LP valor={fii.resultado} />, ok: fii.aplicado > 0 },
+    { chave: 'rf', label: 'Renda Fixa', icon: Landmark, valor: rf.atual, sub: <LP valor={rf.resultado} rotulo="Rend." />, ok: rf.aplicado > 0 },
+    {
+      chave: 'cripto',
+      label: 'Cripto',
+      icon: Bitcoin,
+      valor: cy.atual * rates.USD,
+      sub: <LP valor={cy.resultado * rates.USD} />,
+      ok: cy.aplicado > 0,
+    },
+    {
+      chave: 'consorcio',
+      label: 'Consórcios',
+      icon: Handshake,
+      valor: consPago,
+      sub: `Pago em ${consAtivos.length} ${consAtivos.length === 1 ? 'cota' : 'cotas'}`,
+      ok: consPago > 0,
+    },
+  ].filter((i) => i.ok)
+  const qtdLinha = investimentos.length + 1 // + patrimônio
+  const compacto = qtdLinha >= 6
 
   // Metas do mês: quanto cada grupo do plano levou da receita do mês.
   const grupoDoItem = new Map(plano.itens.map((i) => [i.id, i.group_id]))
@@ -201,56 +281,30 @@ export default function DashboardClient() {
           Não deu pra carregar tudo: {erro}
         </p>
       )}
-      {/* Patrimônio em destaque */}
-      <div className={`mb-5 grid gap-3 md:grid-cols-2 ${exterior.length ? 'lg:grid-cols-3 2xl:grid-cols-6' : 'xl:grid-cols-5'}`}>
+      {/* Patrimônio + investimentos, lado a lado */}
+      <div className={`mb-5 grid gap-3 sm:grid-cols-2 lg:grid-cols-4 ${COLUNAS[qtdLinha]}`}>
         <StatCard
           label={`Patrimônio (${rotuloMes(patMes)})`}
           value={formatBRL(patAtual)}
           icon={Landmark}
           highlight
+          compact={compacto}
           sub={
             patVar === null
               ? 'Sem mês anterior pra comparar'
               : `${patVar >= 0 ? 'Subiu' : 'Caiu'} ${Math.abs(patVar).toLocaleString('pt-BR', { maximumFractionDigits: 1 })}% vs mês anterior`
           }
         />
-        <StatCard
-          label="Ações (valor atual)"
-          value={formatBRL(acao.atual)}
-          icon={CandlestickChart}
-          accent={acao.resultado >= 0 ? 'success' : 'destructive'}
-          sub={`L/P ${acao.resultado >= 0 ? '+' : ''}${formatBRL(acao.resultado)}`}
-        />
-        {exterior.length > 0 && (
+        {investimentos.map((i) => (
           <StatCard
-            label="Internacional (valor atual)"
-            value={formatBRL(ext.atual * rates.USD)}
-            icon={Globe}
-            accent={ext.resultado >= 0 ? 'success' : 'destructive'}
-            sub={`${ext.atual.toLocaleString('pt-BR', { style: 'currency', currency: 'USD' })} · L/P ${ext.resultado >= 0 ? '+' : ''}${ext.resultado.toLocaleString('pt-BR', { style: 'currency', currency: 'USD' })}`}
+            key={i.chave}
+            label={i.label}
+            value={formatBRL(i.valor)}
+            icon={i.icon}
+            compact={compacto}
+            sub={i.sub}
           />
-        )}
-        <StatCard
-          label="FIIs (valor atual)"
-          value={formatBRL(fii.atual)}
-          icon={Building2}
-          accent={fii.resultado >= 0 ? 'success' : 'destructive'}
-          sub={`L/P ${fii.resultado >= 0 ? '+' : ''}${formatBRL(fii.resultado)}`}
-        />
-        <StatCard
-          label="Renda Fixa (valor atual)"
-          value={formatBRL(rf.atual)}
-          icon={Landmark}
-          accent={rf.resultado >= 0 ? 'success' : 'destructive'}
-          sub={`Rend. ${rf.resultado >= 0 ? '+' : ''}${formatBRL(rf.resultado)}`}
-        />
-        <StatCard
-          label={`Cripto ${ANO_ATUAL} (L/P)`}
-          value={formatBRL(cy.resultado * rates.USD)}
-          icon={Bitcoin}
-          accent={cy.resultado >= 0 ? 'success' : 'destructive'}
-          sub={`Aplicado ≈ ${formatBRL(cy.aplicado * rates.USD)}`}
-        />
+        ))}
       </div>
 
       {/* Mês de referência (lançamentos e metas) */}
