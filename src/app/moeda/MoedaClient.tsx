@@ -79,10 +79,25 @@ export default function MoedaClient() {
 
   async function renomear(p: WealthPlace) {
     const v = await ask({
-      title: 'Editar nome',
-      fields: [{ name: 'name', label: 'Nome', valor: p.name }],
+      title: 'Editar conta',
+      fields: [
+        { name: 'name', label: 'Nome', valor: p.name },
+        {
+          name: 'moeda',
+          label: 'Moeda',
+          type: 'select',
+          valor: p.moeda,
+          options: [
+            { value: 'USD', label: 'Dólar (US$)' },
+            { value: 'EUR', label: 'Euro (€)' },
+          ],
+        },
+      ],
     })
-    if (v?.name) await renomearLugar(p, v.name)
+    if (!v) return
+    if (v.name) await renomearLugar(p, v.name)
+    const moeda: Moeda = v.moeda === 'EUR' ? 'EUR' : 'USD'
+    if (moeda !== p.moeda) await mudarMoeda(p.id, moeda)
   }
 
   return (
@@ -170,7 +185,6 @@ export default function MoedaClient() {
                   status={status[p.id]}
                   onChange={(val) => editar(p.id, val)}
                   onSave={() => salvar(p.id)}
-                  onMoeda={(m) => mudarMoeda(p.id, m)}
                   onHide={() => ocultarLugar(p, true)}
                   onRemove={() => removerLugar(p)}
                   onRename={() => renomear(p)}

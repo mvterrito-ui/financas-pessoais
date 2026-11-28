@@ -48,7 +48,8 @@ export function LinhaBem({
   status?: StatusSalvar
   onChange: (valor: string) => void
   onSave: () => void
-  onMoeda: (moeda: Moeda) => void
+  /** Sem isso, a moeda não aparece como seletor na linha (troca só pelo editar). */
+  onMoeda?: (moeda: Moeda) => void
   onHide: () => void
   onRemove: () => void
   onRename: () => void
@@ -105,7 +106,9 @@ export function LinhaBem({
 
       {/* Moeda + valor + remover */}
       <div className="flex w-full items-center gap-2 sm:w-auto">
-        <MoedaToggle label={`Moeda de ${place.name}`} value={place.moeda} onChange={onMoeda} />
+        {onMoeda && (
+          <MoedaToggle label={`Moeda de ${place.name}`} value={place.moeda} onChange={onMoeda} />
+        )}
 
         <MoneyInput
           prefixo={simboloMoeda(place.moeda)}
