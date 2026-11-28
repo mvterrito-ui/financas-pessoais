@@ -12,44 +12,39 @@ import {
   Percent,
   ArrowLeftRight,
   ChevronRight,
+  Pencil,
 } from 'lucide-react'
 import { invalidarSincronizacao } from '@/lib/sincronizar'
 import { useCotacao } from '@/lib/useRates'
 import { PageLayout } from '@/components/layout/PageLayout'
 import { StatCard } from '@/components/shared/StatCard'
 import { EmptyState } from '@/components/shared/EmptyState'
-import { Card } from '@/components/ui/card'
+import { HistoricoMensal, TabelaMensal, type CamposMes } from '@/components/shared/InvestimentoMensal'
 import { Button } from '@/components/ui/button'
 import { MoneyCommit } from '@/components/ui/money-input'
 import { Label } from '@/components/ui/label'
-import { Select } from '@/components/ui/select'
+import { MonthPicker } from '@/components/ui/month-picker'
 import { Modal } from '@/components/ui/modal'
 import { usePromptDialog } from '@/components/ui/prompt'
 import { formatBRL } from '@/server/fluxo/fluxo.calc'
-import {
-  anosDisponiveis,
-  aoEditar,
-  valorAtualLinha,
-  retornoPct,
-  somaItens,
-  totais,
-  type CryptoItem,
-  type CryptoSummary,
-} from '@/server/cripto/cripto.calc'
+import { mesAtualBR } from '@/server/patrimonio/patrimonio.calc'
+import { rotuloMes } from '@/lib/utils'
+import { corretoras, somaItens, type CryptoItem, type CryptoMes } from '@/server/cripto/cripto.calc'
+import { acumulado, doMes, primeiroDia } from '@/server/investimentos/mensal.calc'
 
-const ANO_ATUAL = Number(new Date().toISOString().slice(0, 4))
 const fmtUSD = (v: number) => v.toLocaleString('pt-BR', { style: 'currency', currency: 'USD' })
 
 export default function CriptoClient() {
   const router = useRouter()
   const ask = usePromptDialog()
-  const [itens, setItens] = useState<CryptoSummary[]>([])
-  const [ano, setAno] = useState(ANO_ATUAL)
+  const [movs, setMovs] = useState<CryptoMes[]>([])
+  const [mes, setMes] = useState(mesAtualBR().slice(0, 7))
   const usd = useCotacao().rates.USD
   const [erro, setErro] = useState<string | null>(null)
+  const [historico, setHistorico] = useState<string | null>(null) // corretora
 
-  // detalhe (destrinchar) de uma corretora
-  const [detalhe, setDetalhe] = useState<CryptoSummary | null>(null)
+  // detalhamento de uma corretora
+  const [detalhe, setDetalhe] = useState<string | null>(null)
   const [detItens, setDetItens] = useState<CryptoItem[]>([])
 
   const api = useCallback(
@@ -70,7 +65,7 @@ export default function CriptoClient() {
 
   const carregar = useCallback(async () => {
     try {
-      setItens(await api('/api/crypto'))
+      setMovs(await api('/api/crypto'))
     } catch (e) {
       setErro((e as Error).message)
     }
@@ -80,28 +75,17 @@ export default function CriptoClient() {
     carregar()
   }, [carregar])
 
+  const nomes = useMemo(() => corretoras(movs), [movs])
+  const movsDe = useCallback((exchange: string) => movs.filter((m) => m.exchange === exchange), [movs])
+  const t = acumulado(movs, mes)
 
-  // anos com dados; se vazio, oferece o atual. Garante que `ano` é válido.
-  const anos = useMemo(() => {
-    const a = anosDisponiveis(itens)
-    return a.length ? a : [ANO_ATUAL]
-  }, [itens])
-  useEffect(() => {
-    if (!anos.includes(ano)) setAno(anos[0])
-  }, [anos, ano])
-
-  const linhas = useMemo(() => itens.filter((i) => i.ano === ano), [itens, ano])
-  const t = totais(linhas)
-
-  // Na tela: Aplicado e Valor atual. O lucro/prejuízo (resultado) é calculado.
-  async function salvar(exchange: string, campo: 'aplicado' | 'atual', valor: string) {
-    const linha = linhas.find((l) => l.exchange === exchange)
+  async function salvarMes(exchange: string, mesAlvo: string, campos: CamposMes) {
     setErro(null)
     try {
       await api('/api/crypto', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ exchange, ano, ...aoEditar(linha, campo, Number(valor) || 0) }),
+        body: JSON.stringify({ exchange, mes: primeiroDia(mesAlvo), ...campos }),
       })
       await carregar()
     } catch (e) {
@@ -110,16 +94,32 @@ export default function CriptoClient() {
   }
 
   async function novaCorretora() {
+    const v = await ask({
+      title: 'Nova corretora',
+      fields: [{ name: 'exchange', label: 'Nome da corretora', placeholder: 'Binance' }],
+    })
+    const nome = v?.exchange?.trim()
+    if (!nome) return
+    if (nomes.includes(nome)) {
+      setErro(`A corretora ${nome} já existe.`)
+      return
+    }
+    await salvarMes(nome, mes, { aporte: 0, resultado: 0 })
+  }
+
+  async function renomear(exchange: string) {
+    const v = await ask({
+      title: 'Editar corretora',
+      fields: [{ name: 'exchange', label: 'Nome da corretora', valor: exchange }],
+    })
+    const para = v?.exchange?.trim()
+    if (!para || para === exchange) return
+    setErro(null)
     try {
-      const v = await ask({
-        title: 'Nova corretora',
-        fields: [{ name: 'exchange', label: 'Nome da corretora', placeholder: 'Binance' }],
-      })
-      if (!v?.exchange) return
       await api('/api/crypto', {
-        method: 'POST',
+        method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ exchange: v.exchange, ano, aplicado: 0, resultado: 0 }),
+        body: JSON.stringify({ de: exchange, para }),
       })
       await carregar()
     } catch (e) {
@@ -127,30 +127,31 @@ export default function CriptoClient() {
     }
   }
 
-  async function excluir(id: string) {
+  async function excluir(exchange: string) {
+    if (!confirm(`Remover a corretora ${exchange}?\n\nTodos os meses dela são apagados.`)) return
+    setErro(null)
     try {
-      if (!confirm('Remover esta corretora deste ano?')) return
-      await api(`/api/crypto/${id}`, { method: 'DELETE' })
+      await api(`/api/crypto?exchange=${encodeURIComponent(exchange)}`, { method: 'DELETE' })
       await carregar()
     } catch (e) {
       setErro((e as Error).message)
     }
   }
 
-  // ---- detalhe da corretora ----
+  // ---- detalhamento da corretora ----
   const carregarDetalhe = useCallback(
-    async (summaryId: string) => {
-      setDetItens(await api(`/api/crypto-item?summary_id=${summaryId}`))
+    async (exchange: string) => {
+      setDetItens(await api(`/api/crypto-item?exchange=${encodeURIComponent(exchange)}`))
     },
     [api],
   )
 
-  async function abrirDetalhe(l: CryptoSummary) {
+  async function abrirDetalhe(exchange: string) {
     setDetItens([]) // não mostrar (nem somar) os itens da corretora anterior
-    setDetalhe(l)
+    setDetalhe(exchange)
     setErro(null)
     try {
-      await carregarDetalhe(l.id)
+      await carregarDetalhe(exchange)
     } catch (e) {
       setErro((e as Error).message)
     }
@@ -171,20 +172,18 @@ export default function CriptoClient() {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          summary_id: detalhe.id,
+          exchange: detalhe,
           label: v.label,
           valor: Number(v.valor) || 0,
           ordem: detItens.length + 1,
         }),
       })
-      await carregarDetalhe(detalhe.id)
+      await carregarDetalhe(detalhe)
     } catch (e) {
       setErro((e as Error).message)
     }
   }
 
-  // Depois de salvar, recarrega os itens: a soma (e o "usar como valor atual")
-  // usava os valores antigos.
   async function salvarItem(id: string, valor: string) {
     if (!detalhe) return
     try {
@@ -193,7 +192,7 @@ export default function CriptoClient() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ valor: Number(valor) || 0 }),
       })
-      await carregarDetalhe(detalhe.id)
+      await carregarDetalhe(detalhe)
     } catch (e) {
       setErro((e as Error).message)
     }
@@ -203,16 +202,30 @@ export default function CriptoClient() {
     if (!detalhe || !confirm('Remover este item do detalhamento?')) return
     try {
       await api(`/api/crypto-item/${id}`, { method: 'DELETE' })
-      await carregarDetalhe(detalhe.id)
+      await carregarDetalhe(detalhe)
     } catch (e) {
       setErro((e as Error).message)
     }
   }
 
+  // A soma dos itens vira o valor no fim do mês: a diferença entra no resultado do mês.
+  async function usarSoma(exchange: string) {
+    const lista = movsDe(exchange)
+    const atual = acumulado(lista, mes).atual
+    const m = doMes(lista, mes)
+    await salvarMes(exchange, mes, {
+      aporte: Number(m?.aporte ?? 0),
+      resultado: Math.round((Number(m?.resultado ?? 0) + somaItens(detItens) - atual) * 100) / 100,
+    })
+    setDetalhe(null)
+  }
+
+  const valorDetalhe = detalhe ? acumulado(movsDe(detalhe), mes) : null
+
   return (
     <PageLayout
       title="Cripto"
-      description="Resumo por corretora (valores em US$)"
+      description="Aporte e resultado mês a mês, por corretora (valores em US$)"
       icon={Bitcoin}
       actions={
         <Button onClick={novaCorretora}>
@@ -220,17 +233,11 @@ export default function CriptoClient() {
         </Button>
       }
     >
-      {/* Ano + cotação */}
+      {/* Mês + cotação */}
       <div className="mb-4 flex flex-wrap items-end gap-3">
         <div className="space-y-1">
-          <Label className="text-xs text-muted-foreground">Ano</Label>
-          <Select className="w-28" value={ano} onChange={(e) => setAno(Number(e.target.value))}>
-            {anos.map((a) => (
-              <option key={a} value={a}>
-                {a}
-              </option>
-            ))}
-          </Select>
+          <Label className="text-xs text-muted-foreground">Mês</Label>
+          <MonthPicker value={mes} onChange={setMes} />
         </div>
         <span className="ml-auto self-center text-xs text-muted-foreground">
           <ArrowLeftRight className="mr-1 inline h-3 w-3" />
@@ -238,13 +245,12 @@ export default function CriptoClient() {
         </span>
       </div>
 
-      {/* KPIs */}
+      {/* KPIs: posição no fim do mês escolhido */}
       <div className="mb-5 grid gap-3 sm:grid-cols-3">
         <StatCard
-          label="Total aplicado"
+          label={`Total aplicado até ${rotuloMes(mes)}`}
           value={fmtUSD(t.aplicado)}
           icon={Wallet}
-          accent="default"
           sub={`≈ ${formatBRL(t.aplicado * usd)}`}
         />
         <StatCard
@@ -252,7 +258,7 @@ export default function CriptoClient() {
           value={fmtUSD(t.resultado)}
           icon={t.resultado >= 0 ? TrendingUp : TrendingDown}
           accent={t.resultado >= 0 ? 'success' : 'destructive'}
-          sub={`≈ ${formatBRL(t.resultado * usd)}`}
+          sub={`Valor: ${fmtUSD(t.atual)} · ≈ ${formatBRL(t.atual * usd)}`}
         />
         <StatCard
           label="Retorno"
@@ -268,16 +274,14 @@ export default function CriptoClient() {
       </div>
 
       {erro && (
-        <p className="mb-4 rounded-lg bg-destructive/10 px-3 py-2 text-sm text-destructive">
-          {erro}
-        </p>
+        <p className="mb-4 rounded-lg bg-destructive/10 px-3 py-2 text-sm text-destructive">{erro}</p>
       )}
 
-      {linhas.length === 0 ? (
+      {nomes.length === 0 ? (
         <EmptyState
           icon={Bitcoin}
-          titulo={`Sem corretoras em ${ano}`}
-          descricao="Adicione uma corretora pra registrar quanto aplicou e o resultado."
+          titulo="Nenhuma corretora ainda"
+          descricao="Adicione uma corretora pra lançar o aporte e o resultado de cada mês."
           acao={
             <Button onClick={novaCorretora}>
               <Plus /> Nova corretora
@@ -285,105 +289,72 @@ export default function CriptoClient() {
           }
         />
       ) : (
-        <Card className="overflow-hidden">
-          <div className="overflow-x-auto">
-          <table className="w-full min-w-max text-sm">
-            <thead className="border-b border-border bg-muted/40 text-left text-muted-foreground">
-              <tr>
-                <th className="px-4 py-3 font-medium">Corretora</th>
-                <th className="px-4 py-3 font-medium">Aplicado</th>
-                <th className="px-4 py-3 font-medium">Valor atual</th>
-                <th className="px-4 py-3 font-medium">Lucro/Prejuízo</th>
-                <th className="px-4 py-3 font-medium">Retorno</th>
-                <th className="px-4 py-3"></th>
-              </tr>
-            </thead>
-            <tbody>
-              {linhas.map((l) => {
-                const ret = retornoPct(Number(l.aplicado), Number(l.resultado))
-                return (
-                  <tr key={l.id} className="border-b border-border last:border-0">
-                    <td className="px-4 py-3">
-                      <button
-                        onClick={() => abrirDetalhe(l)}
-                        className="font-medium text-primary underline-offset-2 hover:underline"
-                        title="Ver detalhamento"
-                      >
-                        {l.exchange}
-                        <ChevronRight className="ml-0.5 inline h-3.5 w-3.5" />
-                      </button>
-                    </td>
-                    <td className="px-4 py-3">
-                      <MoneyCommit
-                        prefixo="US$"
-                        aria-label={`Aplicado em ${l.exchange}`}
-                        inicial={l.aplicado}
-                        className="w-36"
-                        onCommit={(v) => salvar(l.exchange, 'aplicado', v)}
-                      />
-                    </td>
-                    <td className="px-4 py-3">
-                      <MoneyCommit
-                        prefixo="US$"
-                        title="Quanto vale hoje na corretora"
-                        aria-label={`Valor atual em ${l.exchange}`}
-                        inicial={valorAtualLinha(l)}
-                        className="w-36"
-                        onCommit={(v) => salvar(l.exchange, 'atual', v)}
-                      />
-                    </td>
-                    <td
-                      className={`whitespace-nowrap px-4 py-3 font-semibold tabular-nums ${Number(l.resultado) >= 0 ? 'text-emerald-600' : 'text-destructive'}`}
-                    >
-                      {Number(l.resultado) >= 0 ? '+' : ''}
-                      {fmtUSD(Number(l.resultado))}
-                    </td>
-                    <td
-                      className={`px-4 py-3 font-semibold tabular-nums ${Number(l.resultado) >= 0 ? 'text-emerald-600' : 'text-destructive'}`}
-                    >
-                      {ret === null
-                        ? '—'
-                        : `${ret >= 0 ? '+' : ''}${ret.toLocaleString('pt-BR', { maximumFractionDigits: 1 })}%`}
-                    </td>
-                    <td className="px-4 py-3 text-right">
-                      <Button
-                        variant="ghost"
-                        size="icon"
-                        className="h-8 w-8 text-muted-foreground hover:text-destructive"
-                        onClick={() => excluir(l.id)}
-                        aria-label="Remover corretora"
-                        title="Remover corretora"
-                      >
-                        <Trash2 className="h-4 w-4" />
-                      </Button>
-                    </td>
-                  </tr>
-                )
-              })}
-            </tbody>
-            <tfoot>
-              <tr className="border-t border-border bg-muted/30 font-semibold">
-                <td className="px-4 py-3">Total</td>
-                <td className="px-4 py-3 tabular-nums">{fmtUSD(t.aplicado)}</td>
-                <td className="px-4 py-3 tabular-nums">{fmtUSD(t.aplicado + t.resultado)}</td>
-                <td
-                  className={`px-4 py-3 tabular-nums ${t.resultado >= 0 ? 'text-emerald-600' : 'text-destructive'}`}
+        <TabelaMensal
+          rotuloLinha="Corretora"
+          rotuloResultado="Resultado"
+          mes={mes}
+          prefixo="US$"
+          fmt={fmtUSD}
+          onSalvar={salvarMes}
+          onHistorico={setHistorico}
+          linhas={nomes.map((n) => ({
+            chave: n,
+            movs: movsDe(n),
+            titulo: (
+              <button
+                onClick={() => abrirDetalhe(n)}
+                className="text-primary underline-offset-2 hover:underline"
+                title="Ver detalhamento"
+              >
+                {n}
+                <ChevronRight className="ml-0.5 inline h-3.5 w-3.5" />
+              </button>
+            ),
+            acoes: (
+              <>
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  className="h-8 w-8 text-muted-foreground hover:text-foreground"
+                  onClick={() => renomear(n)}
+                  aria-label={`Editar ${n}`}
+                  title="Editar nome"
                 >
-                  {fmtUSD(t.resultado)}
-                </td>
-                <td className="px-4 py-3" colSpan={2}></td>
-              </tr>
-            </tfoot>
-          </table>
-          </div>
-        </Card>
+                  <Pencil className="h-4 w-4" />
+                </Button>
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  className="h-8 w-8 text-muted-foreground hover:text-destructive"
+                  onClick={() => excluir(n)}
+                  aria-label={`Remover ${n}`}
+                  title="Remover corretora"
+                >
+                  <Trash2 className="h-4 w-4" />
+                </Button>
+              </>
+            ),
+          }))}
+        />
       )}
 
-      {/* Modal de detalhamento da corretora */}
+      <HistoricoMensal
+        aberto={historico !== null}
+        onFechar={() => setHistorico(null)}
+        titulo={historico ? `${historico} · mês a mês` : ''}
+        movs={historico ? movsDe(historico) : []}
+        anoInicial={Number(mes.slice(0, 4))}
+        prefixo="US$"
+        fmt={fmtUSD}
+        rotuloResultado="Resultado"
+        onSalvar={(m, campos) => historico && salvarMes(historico, m, campos)}
+      />
+
+      {/* Detalhamento da corretora */}
       <Modal
         open={detalhe !== null}
         onClose={() => setDetalhe(null)}
-        title={detalhe ? `Detalhamento · ${detalhe.exchange} ${detalhe.ano}` : ''}
+        title={detalhe ? `Detalhamento · ${detalhe}` : ''}
       >
         <div className="space-y-4">
           <div className="flex items-center justify-between">
@@ -414,8 +385,8 @@ export default function CriptoClient() {
                     size="icon"
                     className="h-8 w-8 text-muted-foreground hover:text-destructive"
                     onClick={() => excluirItem(it.id)}
-                        aria-label="Remover item"
-                        title="Remover item"
+                    aria-label="Remover item"
+                    title="Remover item"
                   >
                     <Trash2 className="h-4 w-4" />
                   </Button>
@@ -430,22 +401,15 @@ export default function CriptoClient() {
               <span className="font-semibold tabular-nums">{fmtUSD(somaItens(detItens))}</span>
             </div>
           )}
-          {detalhe && (
+          {detalhe && valorDetalhe && (
             <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">
               <span>
-                Aplicado: {fmtUSD(Number(detalhe.aplicado))} · Valor atual na tabela:{' '}
-                {fmtUSD(valorAtualLinha(detalhe))}
+                Aplicado: {fmtUSD(valorDetalhe.aplicado)} · Valor no fim de {rotuloMes(mes)}:{' '}
+                {fmtUSD(valorDetalhe.atual)}
               </span>
-              {detItens.length > 0 && somaItens(detItens) !== valorAtualLinha(detalhe) && (
-                <Button
-                  size="sm"
-                  variant="outline"
-                  onClick={async () => {
-                    await salvar(detalhe.exchange, 'atual', String(somaItens(detItens)))
-                    setDetalhe(null)
-                  }}
-                >
-                  Usar a soma como valor atual
+              {detItens.length > 0 && Math.abs(somaItens(detItens) - valorDetalhe.atual) >= 0.01 && (
+                <Button size="sm" variant="outline" onClick={() => usarSoma(detalhe)}>
+                  Usar a soma como valor de {rotuloMes(mes)}
                 </Button>
               )}
             </div>

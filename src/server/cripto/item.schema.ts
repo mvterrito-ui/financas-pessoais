@@ -1,7 +1,7 @@
 import { z } from 'zod'
 
 export const itemCreateSchema = z.object({
-  summary_id: z.string().uuid(),
+  exchange: z.string().trim().min(1).max(60),
   label: z.string().trim().min(1, 'Informe um nome').max(60),
   valor: z.number().optional().default(0),
   ordem: z.number().int().optional().default(0),

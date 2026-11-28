@@ -124,7 +124,7 @@ console.log(`tenant ${tenant_id}  ·  dados de ${MESES[0]} a ${MES_ATUAL}`)
 // ---- 2) limpa dados antigos do demo (ordem importa por causa das FKs) ----
 for (const t of [
   'transaction', 'recorrencia', 'annual_value', 'annual_item', 'annual_category', 'annual_group',
-  'crypto_item', 'crypto_summary', 'fii', 'acao', 'acao_exterior', 'fixed_income', 'consorcio',
+  'crypto_item', 'crypto_mes', 'crypto_summary', 'fii', 'acao', 'acao_exterior', 'fixed_income_mes', 'fixed_income', 'consorcio',
   'wealth_snapshot', 'wealth_place', 'budget_bucket', 'account', 'category',
 ]) {
   ok((await supabase.from(t).delete().eq('tenant_id', tenant_id)).error, `limpar ${t}`)
@@ -321,26 +321,62 @@ ok((await supabase.from('fii').insert([
   { tenant_id, ticker: 'KNCR11', quantidade: 30, preco_medio: 101.0 },
   { tenant_id, ticker: 'HGLG11', quantidade: 10, preco_medio: 158.0 },
 ])).error, 'inserir fii')
-ok((await supabase.from('fixed_income').insert([
-  { tenant_id, nome: 'Tesouro Selic 2029', instituicao: 'XP', tipo: 'Tesouro', valor_aplicado: 10000, valor_atual: 11850, vencimento: '2029-03-01' },
-  { tenant_id, nome: 'CDB 110% CDI', instituicao: 'Banco Inter', tipo: 'CDB', valor_aplicado: 5000, valor_atual: 5620, vencimento: '2027-06-01' },
-  { tenant_id, nome: 'LCI 95% CDI', instituicao: 'Nubank', tipo: 'LCI', valor_aplicado: 3000, valor_atual: 3180, vencimento: `${A1}-12-15` },
-  { tenant_id, nome: 'Tesouro IPCA+ 2035', instituicao: 'XP', tipo: 'Tesouro', valor_aplicado: 4000, valor_atual: 4310, vencimento: '2035-05-15' },
-])).error, 'inserir fixed_income')
-// Cripto em dólar: um resumo por corretora e ano (vale o ano mais recente).
-const resumos = await inserir('crypto_summary', [
-  { tenant_id, exchange: 'BINANCE', ano: A0, aplicado: 2000, resultado: 300 },
-  { tenant_id, exchange: 'BINANCE', ano: A1, aplicado: 3000, resultado: 650 },
-  { tenant_id, exchange: 'BYBIT', ano: A1, aplicado: 800, resultado: -120 },
-], 'id, exchange, ano')
-const resumo = (e, a) => resumos.find((r) => r.exchange === e && r.ano === a).id
+// Renda fixa mês a mês: aporte e rendimento de cada título. O total do
+// título (valor_aplicado / valor_atual) é a soma dos meses.
+const titulos = await inserir('fixed_income', [
+  { tenant_id, nome: 'Tesouro Selic 2029', instituicao: 'XP', tipo: 'Tesouro', vencimento: '2029-03-01' },
+  { tenant_id, nome: 'CDB 110% CDI', instituicao: 'Banco Inter', tipo: 'CDB', vencimento: '2027-06-01' },
+  { tenant_id, nome: 'LCI 95% CDI', instituicao: 'Nubank', tipo: 'LCI', vencimento: `${A1}-12-15` },
+  { tenant_id, nome: 'Tesouro IPCA+ 2035', instituicao: 'XP', tipo: 'Tesouro', vencimento: '2035-05-15' },
+], 'id, nome')
+// [título, mês de início (índice em MESES), aporte inicial, aporte mensal, taxa ao mês]
+const planoRF = [
+  ['Tesouro Selic 2029', 0, 8000, 200, 0.0085],
+  ['CDB 110% CDI', 2, 5000, 0, 0.0092],
+  ['LCI 95% CDI', 5, 3000, 0, 0.0078],
+  ['Tesouro IPCA+ 2035', 9, 4000, 100, 0.0071],
+]
+const mesesRF = []
+for (const [nome, inicio, inicial, mensal, taxa] of planoRF) {
+  const id = titulos.find((t) => t.nome === nome).id
+  let saldo = 0
+  let aplicado = 0
+  MESES.slice(inicio).forEach((m, i) => {
+    const aporte = i === 0 ? inicial : mensal
+    const rend = Math.round(saldo * (taxa + entre(-0.001, 0.001)) * 100) / 100
+    saldo += aporte + rend
+    aplicado += aporte
+    mesesRF.push({ tenant_id, fixed_income_id: id, mes: `${m}-01`, aporte, resultado: rend })
+  })
+  ok((await supabase.from('fixed_income').update({
+    valor_aplicado: Math.round(aplicado * 100) / 100,
+    valor_atual: Math.round(saldo * 100) / 100,
+  }).eq('id', id)).error, 'total da renda fixa')
+}
+ok((await supabase.from('fixed_income_mes').insert(mesesRF)).error, 'inserir fixed_income_mes')
+
+// Cripto em dólar, mês a mês por corretora: aporte (às vezes resgate) e resultado.
+const mesesCripto = []
+MESES.forEach((m, i) => {
+  mesesCripto.push({
+    tenant_id, exchange: 'BINANCE', mes: `${m}-01`,
+    aporte: i === 0 ? 2000 : i % 3 === 0 ? 250 : i === 14 ? -400 : 0,
+    resultado: entre(-180, 230),
+  })
+  if (i >= 12) {
+    mesesCripto.push({
+      tenant_id, exchange: 'BYBIT', mes: `${m}-01`,
+      aporte: i === 12 ? 800 : 0,
+      resultado: entre(-70, 45),
+    })
+  }
+})
+ok((await supabase.from('crypto_mes').insert(mesesCripto)).error, 'inserir crypto_mes')
 ok((await supabase.from('crypto_item').insert([
-  { tenant_id, summary_id: resumo('BINANCE', A0), label: 'BTC', valor: 1700, ordem: 1 },
-  { tenant_id, summary_id: resumo('BINANCE', A0), label: 'ETH', valor: 600, ordem: 2 },
-  { tenant_id, summary_id: resumo('BINANCE', A1), label: 'BTC', valor: 2400, ordem: 1 },
-  { tenant_id, summary_id: resumo('BINANCE', A1), label: 'ETH', valor: 900, ordem: 2 },
-  { tenant_id, summary_id: resumo('BINANCE', A1), label: 'SOL', valor: 350, ordem: 3 },
-  { tenant_id, summary_id: resumo('BYBIT', A1), label: 'Outros', valor: 680, ordem: 1 },
+  { tenant_id, exchange: 'BINANCE', label: 'BTC', valor: 2400, ordem: 1 },
+  { tenant_id, exchange: 'BINANCE', label: 'ETH', valor: 900, ordem: 2 },
+  { tenant_id, exchange: 'BINANCE', label: 'SOL', valor: 350, ordem: 3 },
+  { tenant_id, exchange: 'BYBIT', label: 'Outros', valor: 680, ordem: 1 },
 ])).error, 'inserir crypto_item')
 // Consórcios: em andamento (com reajuste), contemplado e encerrado.
 const consorcios = await inserir('consorcio', [

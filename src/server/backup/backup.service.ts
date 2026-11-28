@@ -23,6 +23,8 @@ export const TABELAS_BACKUP = [
   'fixed_income',
   'crypto_item',
   'crypto_summary',
+  'crypto_mes',
+  'fixed_income_mes',
   'consorcio',
   'consorcio_reajuste',
 ] as const

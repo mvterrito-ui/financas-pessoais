@@ -2,36 +2,33 @@
 
 import { useCallback, useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
-import {
-  Landmark,
-  Plus,
-  Trash2,
-  Wallet,
-  TrendingUp,
-  TrendingDown,
-  Percent,
-} from 'lucide-react'
+import { Landmark, Plus, Trash2, Wallet, TrendingUp, TrendingDown, Percent, Pencil } from 'lucide-react'
 import { invalidarSincronizacao } from '@/lib/sincronizar'
 import { PageLayout } from '@/components/layout/PageLayout'
 import { StatCard } from '@/components/shared/StatCard'
 import { EmptyState } from '@/components/shared/EmptyState'
-import { Card } from '@/components/ui/card'
+import { HistoricoMensal, TabelaMensal, type CamposMes } from '@/components/shared/InvestimentoMensal'
 import { Button } from '@/components/ui/button'
-import { MoneyCommit } from '@/components/ui/money-input'
+import { Label } from '@/components/ui/label'
+import { MonthPicker } from '@/components/ui/month-picker'
 import { usePromptDialog } from '@/components/ui/prompt'
-import { formatData } from '@/lib/utils'
+import { formatData, rotuloMes } from '@/lib/utils'
 import { formatBRL } from '@/server/fluxo/fluxo.calc'
-import {
-  rendimento,
-  retornoPct,
-  totais,
-  type FixedIncome,
-} from '@/server/renda-fixa/renda-fixa.calc'
+import { mesAtualBR } from '@/server/patrimonio/patrimonio.calc'
+import type { FixedIncome } from '@/server/renda-fixa/renda-fixa.calc'
+import { acumulado, primeiroDia, type Movimento } from '@/server/investimentos/mensal.calc'
+
+type FixedIncomeMes = Movimento & { id: string; fixed_income_id: string }
+
+const dataValida = (v?: string) => (/^\d{4}-\d{2}-\d{2}$/.test(v ?? '') ? v : null)
 
 export default function RendaFixaClient() {
   const router = useRouter()
   const ask = usePromptDialog()
   const [itens, setItens] = useState<FixedIncome[]>([])
+  const [movs, setMovs] = useState<FixedIncomeMes[]>([])
+  const [mes, setMes] = useState(mesAtualBR().slice(0, 7))
+  const [historico, setHistorico] = useState<FixedIncome | null>(null)
   const [erro, setErro] = useState<string | null>(null)
 
   const api = useCallback(
@@ -52,7 +49,9 @@ export default function RendaFixaClient() {
 
   const carregar = useCallback(async () => {
     try {
-      setItens(await api('/api/fixed-income'))
+      const [i, m] = await Promise.all([api('/api/fixed-income'), api('/api/fixed-income/mes')])
+      setItens(i)
+      setMovs(m)
     } catch (e) {
       setErro((e as Error).message)
     }
@@ -62,13 +61,20 @@ export default function RendaFixaClient() {
     carregar()
   }, [carregar])
 
-  async function salvar(id: string, campo: 'valor_aplicado' | 'valor_atual', valor: string) {
+  const movsDe = (id: string) => movs.filter((m) => m.fixed_income_id === id)
+  // Totais só dos títulos ativos (removidos ficam fora).
+  const t = acumulado(
+    itens.flatMap((f) => movsDe(f.id)),
+    mes,
+  )
+
+  async function salvarMes(id: string, mesAlvo: string, campos: CamposMes) {
     setErro(null)
     try {
-      await api(`/api/fixed-income/${id}`, {
-        method: 'PATCH',
+      await api('/api/fixed-income/mes', {
+        method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ [campo]: Number(valor) || 0 }),
+        body: JSON.stringify({ fixed_income_id: id, mes: primeiroDia(mesAlvo), ...campos }),
       })
       await carregar()
     } catch (e) {
@@ -84,8 +90,6 @@ export default function RendaFixaClient() {
           { name: 'nome', label: 'Título', placeholder: 'Tesouro Selic 2029, CDB Banco X…' },
           { name: 'instituicao', label: 'Instituição', placeholder: 'XP, Nubank…' },
           { name: 'tipo', label: 'Tipo', placeholder: 'Tesouro, CDB, LCI…' },
-          { name: 'valor_aplicado', label: 'Valor aplicado', type: 'money', prefixo: 'R$' },
-          { name: 'valor_atual', label: 'Valor atual', type: 'money', prefixo: 'R$' },
           { name: 'vencimento', label: 'Vencimento (opcional)', type: 'date' },
         ],
       })
@@ -97,9 +101,35 @@ export default function RendaFixaClient() {
           nome: v.nome,
           instituicao: v.instituicao || null,
           tipo: v.tipo || null,
-          valor_aplicado: Number(v.valor_aplicado) || 0,
-          valor_atual: Number(v.valor_atual) || 0,
-          vencimento: /^\d{4}-\d{2}-\d{2}$/.test(v.vencimento ?? '') ? v.vencimento : null,
+          vencimento: dataValida(v.vencimento),
+        }),
+      })
+      await carregar()
+    } catch (e) {
+      setErro((e as Error).message)
+    }
+  }
+
+  async function editar(f: FixedIncome) {
+    try {
+      const v = await ask({
+        title: 'Editar aplicação',
+        fields: [
+          { name: 'nome', label: 'Título', valor: f.nome },
+          { name: 'instituicao', label: 'Instituição', valor: f.instituicao ?? '' },
+          { name: 'tipo', label: 'Tipo', valor: f.tipo ?? '' },
+          { name: 'vencimento', label: 'Vencimento (opcional)', type: 'date', valor: f.vencimento ?? '' },
+        ],
+      })
+      if (!v?.nome) return
+      await api(`/api/fixed-income/${f.id}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          nome: v.nome,
+          instituicao: v.instituicao || null,
+          tipo: v.tipo || null,
+          vencimento: dataValida(v.vencimento),
         }),
       })
       await carregar()
@@ -118,12 +148,10 @@ export default function RendaFixaClient() {
     }
   }
 
-  const t = totais(itens)
-
   return (
     <PageLayout
       title="Renda Fixa"
-      description="Tesouro, CDB, LCI/LCA e afins"
+      description="Tesouro, CDB, LCI/LCA e afins, com aporte e rendimento mês a mês"
       icon={Landmark}
       actions={
         <Button onClick={novo}>
@@ -131,10 +159,15 @@ export default function RendaFixaClient() {
         </Button>
       }
     >
-      {/* KPIs */}
+      <div className="mb-4 space-y-1">
+        <Label className="text-xs text-muted-foreground">Mês</Label>
+        <MonthPicker value={mes} onChange={setMes} />
+      </div>
+
+      {/* KPIs: posição no fim do mês escolhido */}
       <div className="mb-5 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-        <StatCard label="Aplicado" value={formatBRL(t.aplicado)} icon={Wallet} />
-        <StatCard label="Valor atual" value={formatBRL(t.atual)} icon={Landmark} accent="primary" />
+        <StatCard label={`Aplicado até ${rotuloMes(mes)}`} value={formatBRL(t.aplicado)} icon={Wallet} />
+        <StatCard label="Valor no fim do mês" value={formatBRL(t.atual)} icon={Landmark} />
         <StatCard
           label="Rendimento"
           value={formatBRL(t.resultado)}
@@ -155,16 +188,14 @@ export default function RendaFixaClient() {
       </div>
 
       {erro && (
-        <p className="mb-4 rounded-lg bg-destructive/10 px-3 py-2 text-sm text-destructive">
-          {erro}
-        </p>
+        <p className="mb-4 rounded-lg bg-destructive/10 px-3 py-2 text-sm text-destructive">{erro}</p>
       )}
 
       {itens.length === 0 ? (
         <EmptyState
           icon={Landmark}
           titulo="Nenhuma aplicação ainda"
-          descricao="Adicione seus títulos de renda fixa (Tesouro, CDB, LCI/LCA…)."
+          descricao="Adicione seus títulos de renda fixa (Tesouro, CDB, LCI/LCA…) e lance o aporte e o rendimento de cada mês."
           acao={
             <Button onClick={novo}>
               <Plus /> Nova aplicação
@@ -172,99 +203,61 @@ export default function RendaFixaClient() {
           }
         />
       ) : (
-        <Card className="overflow-hidden">
-          <div className="overflow-x-auto">
-          <table className="w-full min-w-max text-sm">
-            <thead className="border-b border-border bg-muted/40 text-left text-muted-foreground">
-              <tr>
-                <th className="px-4 py-3 font-medium">Título</th>
-                <th className="px-4 py-3 font-medium">Aplicado</th>
-                <th className="px-4 py-3 font-medium">Atual</th>
-                <th className="px-4 py-3 font-medium">Vencimento</th>
-                <th className="px-4 py-3 text-right font-medium">Rendimento</th>
-                <th className="px-4 py-3"></th>
-              </tr>
-            </thead>
-            <tbody>
-              {itens.map((f) => {
-                const r = rendimento(f)
-                const ret = retornoPct(Number(f.valor_aplicado), r)
-                return (
-                  <tr key={f.id} className="border-b border-border last:border-0">
-                    <td className="px-4 py-3">
-                      <div className="font-medium">{f.nome}</div>
-                      <div className="text-xs text-muted-foreground">
-                        {[f.tipo, f.instituicao].filter(Boolean).join(' · ') || '—'}
-                      </div>
-                    </td>
-                    <td className="px-4 py-3">
-                      <MoneyCommit
-                        prefixo="R$"
-                        aria-label={`Valor aplicado em ${f.nome}`}
-                        inicial={f.valor_aplicado}
-                        className="w-36"
-                        onCommit={(v) => salvar(f.id, 'valor_aplicado', v)}
-                      />
-                    </td>
-                    <td className="px-4 py-3">
-                      <MoneyCommit
-                        prefixo="R$"
-                        aria-label={`Valor atual de ${f.nome}`}
-                        inicial={f.valor_atual}
-                        className="w-36"
-                        onCommit={(v) => salvar(f.id, 'valor_atual', v)}
-                      />
-                    </td>
-                    <td className="px-4 py-3 whitespace-nowrap text-muted-foreground">
-                      {f.vencimento ? formatData(f.vencimento) : '—'}
-                    </td>
-                    <td
-                      className={`px-4 py-3 text-right font-semibold tabular-nums ${r >= 0 ? 'text-emerald-600' : 'text-destructive'}`}
-                    >
-                      {r >= 0 ? '+' : ''}
-                      {formatBRL(r)}
-                      {ret !== null && (
-                        <span className="ml-1 text-xs font-normal text-muted-foreground">
-                          ({ret >= 0 ? '+' : ''}
-                          {ret.toLocaleString('pt-BR', { maximumFractionDigits: 1 })}%)
-                        </span>
-                      )}
-                    </td>
-                    <td className="px-4 py-3 text-right">
-                      <Button
-                        variant="ghost"
-                        size="icon"
-                        className="h-8 w-8 text-muted-foreground hover:text-destructive"
-                        onClick={() => excluir(f.id)}
-                        aria-label="Remover aplicação"
-                        title="Remover aplicação"
-                      >
-                        <Trash2 className="h-4 w-4" />
-                      </Button>
-                    </td>
-                  </tr>
-                )
-              })}
-            </tbody>
-            <tfoot>
-              <tr className="border-t border-border bg-muted/30 font-semibold">
-                <td className="px-4 py-3">Total</td>
-                <td className="px-4 py-3 tabular-nums">{formatBRL(t.aplicado)}</td>
-                <td className="px-4 py-3 tabular-nums text-primary">{formatBRL(t.atual)}</td>
-                <td></td>
-                <td
-                  className={`px-4 py-3 text-right tabular-nums ${t.resultado >= 0 ? 'text-emerald-600' : 'text-destructive'}`}
+        <TabelaMensal
+          rotuloLinha="Título"
+          rotuloResultado="Rendimento"
+          mes={mes}
+          prefixo="R$"
+          fmt={formatBRL}
+          onSalvar={salvarMes}
+          onHistorico={(id) => setHistorico(itens.find((f) => f.id === id) ?? null)}
+          linhas={itens.map((f) => ({
+            chave: f.id,
+            movs: movsDe(f.id),
+            titulo: f.nome,
+            subtitulo:
+              [f.tipo, f.instituicao, f.vencimento ? `vence ${formatData(f.vencimento)}` : null]
+                .filter(Boolean)
+                .join(' · ') || undefined,
+            acoes: (
+              <>
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  className="h-8 w-8 text-muted-foreground hover:text-foreground"
+                  onClick={() => editar(f)}
+                  aria-label={`Editar ${f.nome}`}
+                  title="Editar aplicação"
                 >
-                  {t.resultado >= 0 ? '+' : ''}
-                  {formatBRL(t.resultado)}
-                </td>
-                <td></td>
-              </tr>
-            </tfoot>
-          </table>
-          </div>
-        </Card>
+                  <Pencil className="h-4 w-4" />
+                </Button>
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  className="h-8 w-8 text-muted-foreground hover:text-destructive"
+                  onClick={() => excluir(f.id)}
+                  aria-label={`Remover ${f.nome}`}
+                  title="Remover aplicação"
+                >
+                  <Trash2 className="h-4 w-4" />
+                </Button>
+              </>
+            ),
+          }))}
+        />
       )}
+
+      <HistoricoMensal
+        aberto={historico !== null}
+        onFechar={() => setHistorico(null)}
+        titulo={historico ? `${historico.nome} · mês a mês` : ''}
+        movs={historico ? movsDe(historico.id) : []}
+        anoInicial={Number(mes.slice(0, 4))}
+        prefixo="R$"
+        fmt={formatBRL}
+        rotuloResultado="Rendimento"
+        onSalvar={(m, campos) => historico && salvarMes(historico.id, m, campos)}
+      />
     </PageLayout>
   )
 }

@@ -1,14 +1,14 @@
-import type { AuthContext } from '@/server/auth/context'
+import { exigirTenant, type AuthContext } from '@/server/auth/context'
 import { itemRepo } from './item.repo'
 import { itemCreateSchema, itemUpdateSchema } from './item.schema'
 
 export const itemService = {
-  list: (ctx: AuthContext, summaryId: string) =>
-    itemRepo.listBySummary(ctx.supabase, summaryId),
+  list: (ctx: AuthContext, exchange: string) =>
+    itemRepo.listByExchange(ctx.supabase, exigirTenant(ctx), exchange),
 
   create: (ctx: AuthContext, input: unknown) => {
     const values = itemCreateSchema.parse(input)
-    return itemRepo.create(ctx.supabase, { ...values, tenant_id: ctx.tenantId })
+    return itemRepo.create(ctx.supabase, { ...values, tenant_id: exigirTenant(ctx) })
   },
 
   update: (ctx: AuthContext, id: string, input: unknown) => {

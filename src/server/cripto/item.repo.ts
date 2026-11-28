@@ -1,19 +1,20 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
-import { makeRepo } from '@/server/fluxo/crud'
+import { makeRepo, ok } from '@/server/fluxo/crud'
 
 const base = makeRepo('crypto_item')
 
 export const itemRepo = {
   ...base,
-  // Lista os itens de UMA corretora (summary), em ordem.
-  async listBySummary(supabase: SupabaseClient, summaryId: string) {
-    const { data, error } = await supabase
-      .from('crypto_item')
-      .select('*')
-      .eq('ativo', true)
-      .eq('summary_id', summaryId)
-      .order('ordem', { ascending: true })
-    if (error) throw new Error(error.message)
-    return data
+  // Itens do detalhamento de UMA corretora, em ordem.
+  async listByExchange(supabase: SupabaseClient, tenantId: string, exchange: string) {
+    return ok(
+      await supabase
+        .from('crypto_item')
+        .select('*')
+        .eq('tenant_id', tenantId)
+        .eq('ativo', true)
+        .eq('exchange', exchange)
+        .order('ordem', { ascending: true }),
+    )
   },
 }

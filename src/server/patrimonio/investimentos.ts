@@ -3,7 +3,7 @@ import { precosB3, precosExterior } from '@/server/cotacao'
 import { ok } from '@/server/fluxo/crud'
 import { totais as carteiraTotais, type Fii } from '@/server/fii/fii.calc'
 import { totais as rfTotais, type FixedIncome } from '@/server/renda-fixa/renda-fixa.calc'
-import { valorAtual as criptoValor, type CryptoSummary } from '@/server/cripto/cripto.calc'
+import { valorAtual as criptoValor, type CryptoMes } from '@/server/cripto/cripto.calc'
 import { pagoEstimado, type Consorcio, type Reajuste } from '@/server/consorcio/consorcio.calc'
 import { ORIGENS, mesAtualBR, type Origem } from './patrimonio.calc'
 
@@ -53,7 +53,7 @@ async function valoresAtuais(
     ativos('acao').then(ok) as Promise<Fii[]>,
     ativos('acao_exterior').then(ok) as Promise<Fii[]>,
     ativos('fixed_income').then(ok) as Promise<FixedIncome[]>,
-    sb.from('crypto_summary').select('*').eq('tenant_id', tenantId).then(ok) as Promise<CryptoSummary[]>,
+    sb.from('crypto_mes').select('*').eq('tenant_id', tenantId).then(ok) as Promise<CryptoMes[]>,
     ativos('consorcio').then(ok) as Promise<Consorcio[]>,
     sb
       .from('consorcio_reajuste')
@@ -75,7 +75,7 @@ async function valoresAtuais(
     exterior: semCotacao(exterior, quotesExterior) ? null : carteiraTotais(exterior, quotesExterior).atual,
     fii: semCotacao(fiis) ? null : carteiraTotais(fiis, quotes).atual,
     renda_fixa: rfTotais(rf).atual,
-    cripto: criptoValor(cripto),
+    cripto: criptoValor(cripto, mesAtualBR().slice(0, 7)),
     // Encerrado = a carta já virou o bem (que, se for o caso, entra como bem manual).
     consorcio: consorcios
       .filter((c) => c.status !== 'encerrado')
