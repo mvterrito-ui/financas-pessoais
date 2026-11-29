@@ -3,7 +3,8 @@ import { precosB3, precosExterior } from '@/server/cotacao'
 import { ok } from '@/server/fluxo/crud'
 import { totais as carteiraTotais, type Fii } from '@/server/fii/fii.calc'
 import { totais as rfTotais, type FixedIncome } from '@/server/renda-fixa/renda-fixa.calc'
-import { valorAtual as criptoValor, type CryptoMes } from '@/server/cripto/cripto.calc'
+import { valorAtual as criptoValor, totalCripto, type CryptoMes } from '@/server/cripto/cripto.calc'
+import { somaPosicoes, type Posicao } from '@/server/investimentos/mensal.calc'
 import { pagoEstimado, type Consorcio, type Reajuste } from '@/server/consorcio/consorcio.calc'
 import { ORIGENS, mesAtualBR, type Origem } from './patrimonio.calc'
 
@@ -119,6 +120,54 @@ async function carregarManuais(sb: SupabaseClient, tenantId: string, mes: string
   return novos.length
 }
 
+// 'AAAA-MM' seguinte.
+function proximoMes(ym: string) {
+  const [a, m] = ym.split('-').map(Number)
+  return m === 12 ? `${a + 1}-01` : `${a}-${String(m + 1).padStart(2, '0')}`
+}
+
+// Cripto e Renda Fixa são lançados mês a mês: os meses passados do Patrimônio
+// seguem esses lançamentos (mês sem lançamento repete o anterior). Meses antes
+// do primeiro lançamento ficam como estão.
+async function historicoMensal(
+  sb: SupabaseClient,
+  tenantId: string,
+  ids: Record<Origem, string>,
+  mesAtual: string,
+) {
+  const [cripto, titulos, rfMeses] = await Promise.all([
+    sb.from('crypto_mes').select('*').eq('tenant_id', tenantId).then(ok) as Promise<CryptoMes[]>,
+    sb
+      .from('fixed_income')
+      .select('id')
+      .eq('tenant_id', tenantId)
+      .eq('ativo', true)
+      .then(ok) as Promise<{ id: string }[]>,
+    sb
+      .from('fixed_income_mes')
+      .select('fixed_income_id, mes, aplicado, atual')
+      .eq('tenant_id', tenantId)
+      .then(ok) as Promise<(Posicao & { fixed_income_id: string })[]>,
+  ])
+  const ativos = new Set(titulos.map((t) => t.id))
+  const rf = rfMeses.filter((r) => ativos.has(r.fixed_income_id))
+  const porTitulo = [...ativos].map((id) => rf.filter((r) => r.fixed_income_id === id))
+
+  const fim = mesAtual.slice(0, 7)
+  const linhas: { tenant_id: string; place_id: string; mes: string; valor: number }[] = []
+  const gerar = (origem: Origem, regs: { mes: string }[], valor: (ym: string) => number) => {
+    if (regs.length === 0) return
+    let ym = regs.map((r) => r.mes.slice(0, 7)).sort()[0]
+    for (; ym < fim; ym = proximoMes(ym)) {
+      linhas.push({ tenant_id: tenantId, place_id: ids[origem], mes: `${ym}-01`, valor: centavos(valor(ym)) })
+    }
+  }
+  gerar('cripto', cripto, (ym) => totalCripto(cripto, ym).atual)
+  gerar('renda_fixa', rf, (ym) => somaPosicoes(porTitulo, ym).atual)
+  if (linhas.length) ok(await sb.from('wealth_snapshot').upsert(linhas, { onConflict: 'place_id,mes' }))
+  return linhas.length
+}
+
 /**
  * Grava a foto do MÊS ATUAL (horário de Brasília) do tenant:
  *  - investimentos: valor de hoje de cada módulo (sobrescreve — a última
@@ -143,7 +192,10 @@ export async function sincronizarMes(sb: SupabaseClient, tenantId: string) {
       { onConflict: 'place_id,mes' },
     ),
   )
-  const copiados = await carregarManuais(sb, tenantId, mes)
+  const [copiados] = await Promise.all([
+    carregarManuais(sb, tenantId, mes),
+    historicoMensal(sb, tenantId, ids, mes),
+  ])
   const pulados = ORIGENS.filter((o) => valores[o.origem] === null).map((o) => o.nome)
   if (pulados.length) console.warn(`[patrimonio] sem cotação, mantida a última foto: ${pulados.join(', ')}`)
   return { mes, copiados, pulados }
