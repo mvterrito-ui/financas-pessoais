@@ -19,7 +19,11 @@ import { useCotacao } from '@/lib/useRates'
 import { PageLayout } from '@/components/layout/PageLayout'
 import { StatCard } from '@/components/shared/StatCard'
 import { EmptyState } from '@/components/shared/EmptyState'
-import { HistoricoMensal, TabelaMensal, type CamposMes } from '@/components/shared/InvestimentoMensal'
+import {
+  HistoricoMensal,
+  TabelaMensal,
+  type CamposMes,
+} from '@/components/shared/InvestimentoMensal'
 import { Button } from '@/components/ui/button'
 import { MoneyCommit } from '@/components/ui/money-input'
 import { Label } from '@/components/ui/label'
@@ -29,8 +33,14 @@ import { usePromptDialog } from '@/components/ui/prompt'
 import { formatBRL } from '@/server/fluxo/fluxo.calc'
 import { mesAtualBR } from '@/server/patrimonio/patrimonio.calc'
 import { rotuloMes } from '@/lib/utils'
-import { corretoras, somaItens, type CryptoItem, type CryptoMes } from '@/server/cripto/cripto.calc'
-import { acumulado, doMes, primeiroDia } from '@/server/investimentos/mensal.calc'
+import {
+  corretoras,
+  somaItens,
+  totalCripto,
+  type CryptoItem,
+  type CryptoMes,
+} from '@/server/cripto/cripto.calc'
+import { posicao, primeiroDia } from '@/server/investimentos/mensal.calc'
 
 const fmtUSD = (v: number) => v.toLocaleString('pt-BR', { style: 'currency', currency: 'USD' })
 
@@ -76,8 +86,11 @@ export default function CriptoClient() {
   }, [carregar])
 
   const nomes = useMemo(() => corretoras(movs), [movs])
-  const movsDe = useCallback((exchange: string) => movs.filter((m) => m.exchange === exchange), [movs])
-  const t = acumulado(movs, mes)
+  const movsDe = useCallback(
+    (exchange: string) => movs.filter((m) => m.exchange === exchange),
+    [movs],
+  )
+  const t = totalCripto(movs, mes)
 
   async function salvarMes(exchange: string, mesAlvo: string, campos: CamposMes) {
     setErro(null)
@@ -96,15 +109,21 @@ export default function CriptoClient() {
   async function novaCorretora() {
     const v = await ask({
       title: 'Nova corretora',
-      fields: [{ name: 'exchange', label: 'Nome da corretora', placeholder: 'Binance' }],
+      fields: [
+        { name: 'exchange', label: 'Nome da corretora', placeholder: 'Binance' },
+        { name: 'aplicado', label: 'Valor aplicado', type: 'money', prefixo: 'US$' },
+        { name: 'atual', label: 'Valor atual', type: 'money', prefixo: 'US$' },
+      ],
     })
     const nome = v?.exchange?.trim()
-    if (!nome) return
+    if (!v || !nome) return
     if (nomes.includes(nome)) {
       setErro(`A corretora ${nome} já existe.`)
       return
     }
-    await salvarMes(nome, mes, { aporte: 0, resultado: 0 })
+    // Valores iniciais entram no mês escolhido na tela.
+    const aplicado = Number(v.aplicado) || 0
+    await salvarMes(nome, mes, { aplicado, atual: Number(v.atual) || aplicado })
   }
 
   async function renomear(exchange: string) {
@@ -208,24 +227,21 @@ export default function CriptoClient() {
     }
   }
 
-  // A soma dos itens vira o valor no fim do mês: a diferença entra no resultado do mês.
+  // A soma dos itens vira o valor atual do mês.
   async function usarSoma(exchange: string) {
-    const lista = movsDe(exchange)
-    const atual = acumulado(lista, mes).atual
-    const m = doMes(lista, mes)
     await salvarMes(exchange, mes, {
-      aporte: Number(m?.aporte ?? 0),
-      resultado: Math.round((Number(m?.resultado ?? 0) + somaItens(detItens) - atual) * 100) / 100,
+      aplicado: posicao(movsDe(exchange), mes).aplicado,
+      atual: Math.round(somaItens(detItens) * 100) / 100,
     })
     setDetalhe(null)
   }
 
-  const valorDetalhe = detalhe ? acumulado(movsDe(detalhe), mes) : null
+  const valorDetalhe = detalhe ? posicao(movsDe(detalhe), mes) : null
 
   return (
     <PageLayout
       title="Cripto"
-      description="Aporte e resultado mês a mês, por corretora (valores em US$)"
+      description="Valor aplicado e valor atual mês a mês, por corretora (valores em US$)"
       icon={Bitcoin}
       actions={
         <Button onClick={novaCorretora}>
@@ -248,7 +264,7 @@ export default function CriptoClient() {
       {/* KPIs: posição no fim do mês escolhido */}
       <div className="mb-5 grid gap-3 sm:grid-cols-3">
         <StatCard
-          label={`Total aplicado até ${rotuloMes(mes)}`}
+          label={`Total aplicado em ${rotuloMes(mes)}`}
           value={fmtUSD(t.aplicado)}
           icon={Wallet}
           sub={`≈ ${formatBRL(t.aplicado * usd)}`}
@@ -274,14 +290,16 @@ export default function CriptoClient() {
       </div>
 
       {erro && (
-        <p className="mb-4 rounded-lg bg-destructive/10 px-3 py-2 text-sm text-destructive">{erro}</p>
+        <p className="mb-4 rounded-lg bg-destructive/10 px-3 py-2 text-sm text-destructive">
+          {erro}
+        </p>
       )}
 
       {nomes.length === 0 ? (
         <EmptyState
           icon={Bitcoin}
           titulo="Nenhuma corretora ainda"
-          descricao="Adicione uma corretora pra lançar o aporte e o resultado de cada mês."
+          descricao="Adicione uma corretora com o valor aplicado e o valor atual."
           acao={
             <Button onClick={novaCorretora}>
               <Plus /> Nova corretora
@@ -291,7 +309,6 @@ export default function CriptoClient() {
       ) : (
         <TabelaMensal
           rotuloLinha="Corretora"
-          rotuloResultado="Resultado"
           mes={mes}
           prefixo="US$"
           fmt={fmtUSD}
@@ -299,7 +316,7 @@ export default function CriptoClient() {
           onHistorico={setHistorico}
           linhas={nomes.map((n) => ({
             chave: n,
-            movs: movsDe(n),
+            regs: movsDe(n),
             titulo: (
               <button
                 onClick={() => abrirDetalhe(n)}
@@ -342,11 +359,10 @@ export default function CriptoClient() {
         aberto={historico !== null}
         onFechar={() => setHistorico(null)}
         titulo={historico ? `${historico} · mês a mês` : ''}
-        movs={historico ? movsDe(historico) : []}
+        regs={historico ? movsDe(historico) : []}
         anoInicial={Number(mes.slice(0, 4))}
         prefixo="US$"
         fmt={fmtUSD}
-        rotuloResultado="Resultado"
         onSalvar={(m, campos) => historico && salvarMes(historico, m, campos)}
       />
 
@@ -404,14 +420,15 @@ export default function CriptoClient() {
           {detalhe && valorDetalhe && (
             <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">
               <span>
-                Aplicado: {fmtUSD(valorDetalhe.aplicado)} · Valor no fim de {rotuloMes(mes)}:{' '}
+                Aplicado: {fmtUSD(valorDetalhe.aplicado)} · Valor atual em {rotuloMes(mes)}:{' '}
                 {fmtUSD(valorDetalhe.atual)}
               </span>
-              {detItens.length > 0 && Math.abs(somaItens(detItens) - valorDetalhe.atual) >= 0.01 && (
-                <Button size="sm" variant="outline" onClick={() => usarSoma(detalhe)}>
-                  Usar a soma como valor de {rotuloMes(mes)}
-                </Button>
-              )}
+              {detItens.length > 0 &&
+                Math.abs(somaItens(detItens) - valorDetalhe.atual) >= 0.01 && (
+                  <Button size="sm" variant="outline" onClick={() => usarSoma(detalhe)}>
+                    Usar a soma como valor de {rotuloMes(mes)}
+                  </Button>
+                )}
             </div>
           )}
         </div>

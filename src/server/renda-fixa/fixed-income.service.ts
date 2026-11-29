@@ -1,6 +1,7 @@
 import { exigirTenant, type AuthContext } from '@/server/auth/context'
 import { ok } from '@/server/fluxo/crud'
-import { acumulado, type Movimento } from '@/server/investimentos/mensal.calc'
+import { posicao, type Posicao } from '@/server/investimentos/mensal.calc'
+import { mesAtualBR } from '@/server/patrimonio/patrimonio.calc'
 import { fixedIncomeRepo } from './fixed-income.repo'
 import {
   fixedIncomeCreateSchema,
@@ -56,11 +57,11 @@ export const fixedIncomeService = {
     const meses = ok(
       await ctx.supabase
         .from('fixed_income_mes')
-        .select('mes, aporte, resultado')
+        .select('mes, aplicado, atual')
         .eq('tenant_id', tenant)
         .eq('fixed_income_id', values.fixed_income_id),
-    ) as Movimento[]
-    const t = acumulado(meses)
+    ) as Posicao[]
+    const t = posicao(meses, mesAtualBR().slice(0, 7))
     await fixedIncomeRepo.update(ctx.supabase, values.fixed_income_id, {
       valor_aplicado: t.aplicado,
       valor_atual: t.atual,

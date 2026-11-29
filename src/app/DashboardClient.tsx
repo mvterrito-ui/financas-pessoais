@@ -45,8 +45,7 @@ import {
 } from '@/server/patrimonio/patrimonio.calc'
 import { totais as fiiTotais, type Fii, type Quotes } from '@/server/fii/fii.calc'
 import { totais as rfTotais, type FixedIncome } from '@/server/renda-fixa/renda-fixa.calc'
-import type { CryptoMes } from '@/server/cripto/cripto.calc'
-import { acumulado } from '@/server/investimentos/mensal.calc'
+import { totalCripto, type CryptoMes } from '@/server/cripto/cripto.calc'
 import { pagoEstimado, type Consorcio, type Reajuste } from '@/server/consorcio/consorcio.calc'
 import { metaFora, pctDaReceita, textoMeta, type Grupo, type Item } from '@/server/anual/anual.calc'
 import { sincronizarPatrimonio } from '@/lib/sincronizar'
@@ -205,8 +204,8 @@ export default function DashboardClient() {
   const acao = fiiTotais(acoes, acaoQuotes)
   const ext = fiiTotais(exterior, exteriorQuotes) // em US$
   const rf = rfTotais(rendaFixa)
-  // Cripto: soma dos meses até hoje (US$).
-  const cy = useMemo(() => acumulado(cryptos, hojeISO().slice(0, 7)), [cryptos])
+  // Cripto: posição de cada corretora no mês de hoje (US$).
+  const cy = useMemo(() => totalCripto(cryptos, hojeISO().slice(0, 7)), [cryptos])
   const consAtivos = consorcios.filter((c) => c.status !== 'encerrado')
   const consPago = consAtivos.reduce((t, c) => t + pagoEstimado(c, reajustes), 0)
 

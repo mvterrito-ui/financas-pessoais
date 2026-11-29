@@ -6,7 +6,7 @@ export function GET() {
   return withAuth((ctx) => cryptoService.list(ctx))
 }
 
-// POST { exchange, mes, aporte, resultado } -> grava o mês da corretora
+// POST { exchange, mes, aplicado, atual } -> grava o mês da corretora
 export function POST(request: Request) {
   return withAuth(async (ctx) => cryptoService.set(ctx, await request.json()))
 }

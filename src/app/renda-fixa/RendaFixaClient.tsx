@@ -2,12 +2,25 @@
 
 import { useCallback, useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
-import { Landmark, Plus, Trash2, Wallet, TrendingUp, TrendingDown, Percent, Pencil } from 'lucide-react'
+import {
+  Landmark,
+  Plus,
+  Trash2,
+  Wallet,
+  TrendingUp,
+  TrendingDown,
+  Percent,
+  Pencil,
+} from 'lucide-react'
 import { invalidarSincronizacao } from '@/lib/sincronizar'
 import { PageLayout } from '@/components/layout/PageLayout'
 import { StatCard } from '@/components/shared/StatCard'
 import { EmptyState } from '@/components/shared/EmptyState'
-import { HistoricoMensal, TabelaMensal, type CamposMes } from '@/components/shared/InvestimentoMensal'
+import {
+  HistoricoMensal,
+  TabelaMensal,
+  type CamposMes,
+} from '@/components/shared/InvestimentoMensal'
 import { Button } from '@/components/ui/button'
 import { Label } from '@/components/ui/label'
 import { MonthPicker } from '@/components/ui/month-picker'
@@ -16,9 +29,9 @@ import { formatData, rotuloMes } from '@/lib/utils'
 import { formatBRL } from '@/server/fluxo/fluxo.calc'
 import { mesAtualBR } from '@/server/patrimonio/patrimonio.calc'
 import type { FixedIncome } from '@/server/renda-fixa/renda-fixa.calc'
-import { acumulado, primeiroDia, type Movimento } from '@/server/investimentos/mensal.calc'
+import { primeiroDia, somaPosicoes, type Posicao } from '@/server/investimentos/mensal.calc'
 
-type FixedIncomeMes = Movimento & { id: string; fixed_income_id: string }
+type FixedIncomeMes = Posicao & { id: string; fixed_income_id: string }
 
 const dataValida = (v?: string) => (/^\d{4}-\d{2}-\d{2}$/.test(v ?? '') ? v : null)
 
@@ -63,8 +76,8 @@ export default function RendaFixaClient() {
 
   const movsDe = (id: string) => movs.filter((m) => m.fixed_income_id === id)
   // Totais só dos títulos ativos (removidos ficam fora).
-  const t = acumulado(
-    itens.flatMap((f) => movsDe(f.id)),
+  const t = somaPosicoes(
+    itens.map((f) => movsDe(f.id)),
     mes,
   )
 
@@ -90,11 +103,13 @@ export default function RendaFixaClient() {
           { name: 'nome', label: 'Título', placeholder: 'Tesouro Selic 2029, CDB Banco X…' },
           { name: 'instituicao', label: 'Instituição', placeholder: 'XP, Nubank…' },
           { name: 'tipo', label: 'Tipo', placeholder: 'Tesouro, CDB, LCI…' },
+          { name: 'aplicado', label: 'Valor aplicado', type: 'money', prefixo: 'R$' },
+          { name: 'atual', label: 'Valor atual', type: 'money', prefixo: 'R$' },
           { name: 'vencimento', label: 'Vencimento (opcional)', type: 'date' },
         ],
       })
       if (!v?.nome) return
-      await api('/api/fixed-income', {
+      const criado = await api('/api/fixed-income', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -104,6 +119,21 @@ export default function RendaFixaClient() {
           vencimento: dataValida(v.vencimento),
         }),
       })
+      // Valores iniciais entram no mês escolhido na tela.
+      const aplicado = Number(v.aplicado) || 0
+      const atual = Number(v.atual) || aplicado
+      if (criado?.id && (aplicado || atual)) {
+        await api('/api/fixed-income/mes', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            fixed_income_id: criado.id,
+            mes: primeiroDia(mes),
+            aplicado,
+            atual,
+          }),
+        })
+      }
       await carregar()
     } catch (e) {
       setErro((e as Error).message)
@@ -118,7 +148,12 @@ export default function RendaFixaClient() {
           { name: 'nome', label: 'Título', valor: f.nome },
           { name: 'instituicao', label: 'Instituição', valor: f.instituicao ?? '' },
           { name: 'tipo', label: 'Tipo', valor: f.tipo ?? '' },
-          { name: 'vencimento', label: 'Vencimento (opcional)', type: 'date', valor: f.vencimento ?? '' },
+          {
+            name: 'vencimento',
+            label: 'Vencimento (opcional)',
+            type: 'date',
+            valor: f.vencimento ?? '',
+          },
         ],
       })
       if (!v?.nome) return
@@ -151,7 +186,7 @@ export default function RendaFixaClient() {
   return (
     <PageLayout
       title="Renda Fixa"
-      description="Tesouro, CDB, LCI/LCA e afins, com aporte e rendimento mês a mês"
+      description="Tesouro, CDB, LCI/LCA e afins, com valor aplicado e valor atual mês a mês"
       icon={Landmark}
       actions={
         <Button onClick={novo}>
@@ -166,8 +201,12 @@ export default function RendaFixaClient() {
 
       {/* KPIs: posição no fim do mês escolhido */}
       <div className="mb-5 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-        <StatCard label={`Aplicado até ${rotuloMes(mes)}`} value={formatBRL(t.aplicado)} icon={Wallet} />
-        <StatCard label="Valor no fim do mês" value={formatBRL(t.atual)} icon={Landmark} />
+        <StatCard
+          label={`Aplicado em ${rotuloMes(mes)}`}
+          value={formatBRL(t.aplicado)}
+          icon={Wallet}
+        />
+        <StatCard label="Valor atual" value={formatBRL(t.atual)} icon={Landmark} />
         <StatCard
           label="Rendimento"
           value={formatBRL(t.resultado)}
@@ -188,14 +227,16 @@ export default function RendaFixaClient() {
       </div>
 
       {erro && (
-        <p className="mb-4 rounded-lg bg-destructive/10 px-3 py-2 text-sm text-destructive">{erro}</p>
+        <p className="mb-4 rounded-lg bg-destructive/10 px-3 py-2 text-sm text-destructive">
+          {erro}
+        </p>
       )}
 
       {itens.length === 0 ? (
         <EmptyState
           icon={Landmark}
           titulo="Nenhuma aplicação ainda"
-          descricao="Adicione seus títulos de renda fixa (Tesouro, CDB, LCI/LCA…) e lance o aporte e o rendimento de cada mês."
+          descricao="Adicione seus títulos de renda fixa (Tesouro, CDB, LCI/LCA…) com o valor aplicado e o valor atual."
           acao={
             <Button onClick={novo}>
               <Plus /> Nova aplicação
@@ -205,7 +246,6 @@ export default function RendaFixaClient() {
       ) : (
         <TabelaMensal
           rotuloLinha="Título"
-          rotuloResultado="Rendimento"
           mes={mes}
           prefixo="R$"
           fmt={formatBRL}
@@ -213,7 +253,7 @@ export default function RendaFixaClient() {
           onHistorico={(id) => setHistorico(itens.find((f) => f.id === id) ?? null)}
           linhas={itens.map((f) => ({
             chave: f.id,
-            movs: movsDe(f.id),
+            regs: movsDe(f.id),
             titulo: f.nome,
             subtitulo:
               [f.tipo, f.instituicao, f.vencimento ? `vence ${formatData(f.vencimento)}` : null]
@@ -251,11 +291,10 @@ export default function RendaFixaClient() {
         aberto={historico !== null}
         onFechar={() => setHistorico(null)}
         titulo={historico ? `${historico.nome} · mês a mês` : ''}
-        movs={historico ? movsDe(historico.id) : []}
+        regs={historico ? movsDe(historico.id) : []}
         anoInicial={Number(mes.slice(0, 4))}
         prefixo="R$"
         fmt={formatBRL}
-        rotuloResultado="Rendimento"
         onSalvar={(m, campos) => historico && salvarMes(historico.id, m, campos)}
       />
     </PageLayout>

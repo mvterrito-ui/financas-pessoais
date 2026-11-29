@@ -1,35 +1,51 @@
 import { describe, it, expect } from 'vitest'
-import { acumulado, doMes, primeiroDia, type Movimento } from './mensal.calc'
+import { doMes, posicao, primeiroDia, somaPosicoes, type Posicao } from './mensal.calc'
 
-const movs: Movimento[] = [
-  { mes: '2026-01-01', aporte: 1000, resultado: 50 },
-  { mes: '2026-02-01', aporte: '0', resultado: '-120.5' },
-  { mes: '2026-03-01', aporte: 300, resultado: 85 },
+const regs: Posicao[] = [
+  { mes: '2026-01-01', aplicado: 1000, atual: 1050 },
+  { mes: '2026-03-01', aplicado: '1300', atual: '1250.5' },
 ]
 
 describe('mensal.calc', () => {
-  it('soma todos os meses', () => {
-    expect(acumulado(movs)).toEqual({ aplicado: 1300, resultado: 14.5, atual: 1314.5, retorno: (14.5 / 1300) * 100 })
+  it('usa o registro do próprio mês', () => {
+    expect(posicao(regs, '2026-03')).toEqual({
+      aplicado: 1300,
+      atual: 1250.5,
+      resultado: -49.5,
+      retorno: (-49.5 / 1300) * 100,
+      base: '2026-03',
+    })
   })
 
-  it('soma só até o mês pedido', () => {
-    const a = acumulado(movs, '2026-02')
-    expect(a.aplicado).toBe(1000)
-    expect(a.resultado).toBe(-70.5)
-    expect(a.atual).toBe(929.5)
+  it('mês sem registro repete o último preenchido', () => {
+    const p = posicao(regs, '2026-02')
+    expect(p.aplicado).toBe(1000)
+    expect(p.atual).toBe(1050)
+    expect(p.base).toBe('2026-01')
   })
 
-  it('resgate (aporte negativo) reduz o aplicado', () => {
-    expect(acumulado([...movs, { mes: '2026-04-01', aporte: -500, resultado: 0 }]).aplicado).toBe(800)
+  it('sem mês usa o mais recente', () => {
+    expect(posicao(regs).base).toBe('2026-03')
   })
 
-  it('sem aplicado não tem retorno', () => {
-    expect(acumulado([]).retorno).toBeNull()
+  it('antes do primeiro registro é zero e sem retorno', () => {
+    const p = posicao(regs, '2025-12')
+    expect(p.atual).toBe(0)
+    expect(p.retorno).toBeNull()
+    expect(p.base).toBeNull()
+  })
+
+  it('soma a posição de cada linha no mês', () => {
+    const outra: Posicao[] = [{ mes: '2026-02-01', aplicado: 200, atual: 210 }]
+    const s = somaPosicoes([regs, outra], '2026-02')
+    expect(s.aplicado).toBe(1200)
+    expect(s.atual).toBe(1260)
+    expect(s.resultado).toBe(60)
   })
 
   it('acha o mês e monta a data', () => {
-    expect(doMes(movs, '2026-03')?.aporte).toBe(300)
-    expect(doMes(movs, '2026-05')).toBeUndefined()
+    expect(doMes(regs, '2026-03')?.aplicado).toBe('1300')
+    expect(doMes(regs, '2026-02')).toBeUndefined()
     expect(primeiroDia('2026-07')).toBe('2026-07-01')
   })
 })

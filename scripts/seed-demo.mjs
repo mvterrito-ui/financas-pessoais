@@ -321,8 +321,8 @@ ok((await supabase.from('fii').insert([
   { tenant_id, ticker: 'KNCR11', quantidade: 30, preco_medio: 101.0 },
   { tenant_id, ticker: 'HGLG11', quantidade: 10, preco_medio: 158.0 },
 ])).error, 'inserir fii')
-// Renda fixa mês a mês: aporte e rendimento de cada título. O total do
-// título (valor_aplicado / valor_atual) é a soma dos meses.
+// Renda fixa mês a mês: total aplicado e valor atual de cada título. O total
+// do título (valor_aplicado / valor_atual) é a posição do último mês.
 const titulos = await inserir('fixed_income', [
   { tenant_id, nome: 'Tesouro Selic 2029', instituicao: 'XP', tipo: 'Tesouro', vencimento: '2029-03-01' },
   { tenant_id, nome: 'CDB 110% CDI', instituicao: 'Banco Inter', tipo: 'CDB', vencimento: '2027-06-01' },
@@ -346,7 +346,10 @@ for (const [nome, inicio, inicial, mensal, taxa] of planoRF) {
     const rend = Math.round(saldo * (taxa + entre(-0.001, 0.001)) * 100) / 100
     saldo += aporte + rend
     aplicado += aporte
-    mesesRF.push({ tenant_id, fixed_income_id: id, mes: `${m}-01`, aporte, resultado: rend })
+    mesesRF.push({
+      tenant_id, fixed_income_id: id, mes: `${m}-01`,
+      aplicado: Math.round(aplicado * 100) / 100, atual: Math.round(saldo * 100) / 100,
+    })
   })
   ok((await supabase.from('fixed_income').update({
     valor_aplicado: Math.round(aplicado * 100) / 100,
@@ -355,21 +358,19 @@ for (const [nome, inicio, inicial, mensal, taxa] of planoRF) {
 }
 ok((await supabase.from('fixed_income_mes').insert(mesesRF)).error, 'inserir fixed_income_mes')
 
-// Cripto em dólar, mês a mês por corretora: aporte (às vezes resgate) e resultado.
+// Cripto em dólar, mês a mês por corretora: total aplicado e valor atual.
 const mesesCripto = []
+const cent = (n) => Math.round(n * 100) / 100
+const pos = { BINANCE: { aplicado: 0, atual: 0 }, BYBIT: { aplicado: 0, atual: 0 } }
 MESES.forEach((m, i) => {
-  mesesCripto.push({
-    tenant_id, exchange: 'BINANCE', mes: `${m}-01`,
-    aporte: i === 0 ? 2000 : i % 3 === 0 ? 250 : i === 14 ? -400 : 0,
-    resultado: entre(-180, 230),
-  })
-  if (i >= 12) {
-    mesesCripto.push({
-      tenant_id, exchange: 'BYBIT', mes: `${m}-01`,
-      aporte: i === 12 ? 800 : 0,
-      resultado: entre(-70, 45),
-    })
+  const mover = (exchange, aporte, resultado) => {
+    const p = pos[exchange]
+    p.aplicado = cent(p.aplicado + aporte)
+    p.atual = cent(Math.max(0, p.atual + aporte + resultado))
+    mesesCripto.push({ tenant_id, exchange, mes: `${m}-01`, aplicado: p.aplicado, atual: p.atual })
   }
+  mover('BINANCE', i === 0 ? 2000 : i % 3 === 0 ? 250 : i === 14 ? -400 : 0, entre(-180, 230))
+  if (i >= 12) mover('BYBIT', i === 12 ? 800 : 0, entre(-70, 45))
 })
 ok((await supabase.from('crypto_mes').insert(mesesCripto)).error, 'inserir crypto_mes')
 ok((await supabase.from('crypto_item').insert([

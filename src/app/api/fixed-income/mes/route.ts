@@ -6,7 +6,7 @@ export function GET() {
   return withAuth((ctx) => fixedIncomeService.meses(ctx))
 }
 
-// POST { fixed_income_id, mes, aporte, resultado } -> grava o mês do título
+// POST { fixed_income_id, mes, aplicado, atual } -> grava o mês do título
 export function POST(request: Request) {
   return withAuth(async (ctx) => fixedIncomeService.gravarMes(ctx, await request.json()))
 }
