@@ -16,6 +16,7 @@ import {
   Wallet,
   Hourglass,
   ListOrdered,
+  Minus,
   TrendingUp,
   X,
   type LucideIcon,
@@ -171,7 +172,56 @@ export default function ConsorcioClient() {
   async function editar(c: Consorcio) {
     const v = await ask({ title: `Editar ${c.nome}`, submitLabel: 'Salvar', fields: campos(c) })
     if (!v?.nome) return
-    patch(c.id, corpo(v))
+    const dados = corpo(v)
+    const antes = Number(c.valor_parcela)
+    // Trocar o valor base muda todas as parcelas já pagas antes do 1º reajuste.
+    // Com parcela paga, pergunta se é reajuste (o pago fica) ou correção.
+    if (
+      dados.valor_parcela !== antes &&
+      dados.parcelas_pagas > 0 &&
+      dados.parcelas_pagas < dados.prazo_meses
+    ) {
+      const proxima = dados.parcelas_pagas + 1
+      const e = await ask({
+        title: 'O valor da parcela mudou',
+        submitLabel: 'Confirmar',
+        fields: [
+          {
+            name: 'modo',
+            label: `De ${formatBRL(antes)} para ${formatBRL(dados.valor_parcela)}. O que aconteceu?`,
+            type: 'select',
+            options: [
+              {
+                value: 'reajuste',
+                label: `Reajuste a partir da parcela ${proxima} (o já pago não muda)`,
+              },
+              { value: 'correcao', label: 'Corrigir desde a 1ª parcela (o já pago muda)' },
+            ],
+          },
+        ],
+      })
+      if (!e) return
+      if (e.modo === 'reajuste') {
+        acao(async () => {
+          await api(`/api/consorcio/${c.id}`, {
+            method: 'PATCH',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ ...dados, valor_parcela: antes }),
+          })
+          await api('/api/consorcio/reajuste', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              consorcio_id: c.id,
+              a_partir_parcela: proxima,
+              valor_parcela: dados.valor_parcela,
+            }),
+          })
+        })
+        return
+      }
+    }
+    patch(c.id, dados)
   }
 
   // Reajuste: "a partir da parcela nº X, a parcela passa a ser R$ Y".
@@ -360,7 +410,7 @@ export default function ConsorcioClient() {
                   </div>
 
                   {/* Edição rápida */}
-                  <div className="mt-4 grid grid-cols-2 gap-3">
+                  <div className="mt-4 space-y-3">
                     <div className="space-y-1">
                       <Label className="text-xs text-muted-foreground">Parcela atual</Label>
                       <div className="flex gap-1.5">
@@ -370,19 +420,33 @@ export default function ConsorcioClient() {
                         <Button
                           type="button"
                           variant="outline"
-                          size="icon"
-                          className="h-9 w-9 shrink-0"
+                          className="h-9 shrink-0"
+                          disabled={c.status === 'encerrado'}
                           onClick={() => reajustar(c)}
-                          aria-label={`Reajustar a parcela de ${c.nome}`}
-                          title="Reajustar parcela"
+                          title="A parcela mudou de valor: as já pagas continuam com o valor antigo"
                         >
-                          <TrendingUp />
+                          <TrendingUp /> Reajustar
                         </Button>
                       </div>
                     </div>
                     <div className="space-y-1">
-                      <Label className="text-xs text-muted-foreground">Pagas</Label>
+                      <Label className="text-xs text-muted-foreground">Parcelas pagas</Label>
                       <div className="flex gap-1.5">
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="icon"
+                          className="h-9 w-9 shrink-0"
+                          disabled={c.parcelas_pagas === 0}
+                          onClick={() => {
+                            if (confirm(`Desfazer a parcela ${c.parcelas_pagas} de ${c.nome}?`))
+                              patch(c.id, { parcelas_pagas: c.parcelas_pagas - 1 })
+                          }}
+                          aria-label={`Desfazer a última parcela paga de ${c.nome}`}
+                          title="Desfazer a última parcela paga"
+                        >
+                          <Minus />
+                        </Button>
                         <NumberCommit
                           casas={0}
                           aria-label={`Parcelas pagas de ${c.nome}`}
@@ -398,7 +462,7 @@ export default function ConsorcioClient() {
                           disabled={quitado || c.status === 'encerrado'}
                           onClick={() => patch(c.id, { parcelas_pagas: c.parcelas_pagas + 1 })}
                           aria-label={`Marcar mais uma parcela paga em ${c.nome}`}
-                          title="+1 parcela paga"
+                          title="Mais uma parcela paga"
                         >
                           <Plus />
                         </Button>
@@ -480,7 +544,8 @@ export default function ConsorcioClient() {
 
           <p className="mt-4 text-xs text-muted-foreground">
             “Já pago” soma cada parcela pelo valor da época. Quando a parcela for reajustada, registre no
-            botão Reajustar parcela do card. Com o custo total informado, o saldo devedor é o custo
+            botão Reajustar do card: as parcelas já pagas continuam com o valor antigo. Parcela marcada
+            por engano: use o botão de menos ao lado das parcelas pagas. Com o custo total informado, o saldo devedor é o custo
             total menos o já pago; sem ele, é estimado pela parcela atual.
           </p>
         </>
