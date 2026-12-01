@@ -9,6 +9,7 @@ const base = z.object({
   prazo_meses: z.number().int().min(1, 'Prazo mínimo de 1 mês').max(400),
   parcelas_pagas: z.number().int().min(0).optional().default(0),
   valor_parcela: z.number().min(0).optional().default(0),
+  custo_total: z.number().min(0).nullable().optional(),
   status: z.enum(['ativo', 'contemplado', 'encerrado']).optional().default('ativo'),
 })
 

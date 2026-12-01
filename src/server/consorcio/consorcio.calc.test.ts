@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { faixasDeParcela, faltaPagar, faltamParcelas, pagoEstimado, parcelaAtual, pctQuitado, totais, valorDaParcela, type Consorcio } from './consorcio.calc'
+import { evolucaoSaldo, parcelaEstimada, saldoDevedor, faixasDeParcela, faltaPagar, faltamParcelas, pagoEstimado, parcelaAtual, pctQuitado, totais, valorDaParcela, type Consorcio } from './consorcio.calc'
 
 const c = (o: Partial<Consorcio> = {}): Consorcio => ({
   id: '1',
@@ -71,5 +71,23 @@ describe('consorcio: reajustes da parcela', () => {
 
   it('totais usam a parcela ATUAL (com reajuste) no mensal', () => {
     expect(totais([base], rj).parcelaMensal).toBe(110)
+  })
+
+  it('com custo total, saldo devedor = custo total - pago', () => {
+    const x = c({ custo_total: 75000 }) // pago 17000
+    expect(saldoDevedor(x)).toBe(58000)
+    expect(parcelaEstimada(x)).toBeCloseTo(58000 / 60)
+    expect(saldoDevedor(c())).toBe(51000) // sem custo total: estimativa
+    expect(saldoDevedor(c({ custo_total: 75000, status: 'encerrado' }))).toBe(0)
+  })
+
+  it('evolução do saldo parcela a parcela termina em zero', () => {
+    const linhas = evolucaoSaldo(c({ custo_total: 75000 }))
+    expect(linhas).toHaveLength(80)
+    expect(linhas[19]).toMatchObject({ parcela: 20, pago: 17000, saldo: 58000, paga: true })
+    expect(linhas[20].paga).toBe(false)
+    expect(linhas[79].saldo).toBe(0)
+    expect(totais([c({ custo_total: 75000 })]).faltaExata).toBe(true)
+    expect(totais([c()]).faltaExata).toBe(false)
   })
 })

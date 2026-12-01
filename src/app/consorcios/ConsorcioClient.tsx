@@ -15,6 +15,7 @@ import {
   Trash2,
   Wallet,
   Hourglass,
+  ListOrdered,
   TrendingUp,
   X,
   type LucideIcon,
@@ -26,17 +27,21 @@ import { Card } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { Label } from '@/components/ui/label'
 import { NumberCommit } from '@/components/ui/number-field'
+import { Modal } from '@/components/ui/modal'
 import { usePromptDialog } from '@/components/ui/prompt'
 import { invalidarSincronizacao } from '@/lib/sincronizar'
 import { cn } from '@/lib/utils'
 import { formatBRL } from '@/server/fluxo/fluxo.calc'
 import {
+  evolucaoSaldo,
   faixasDeParcela,
-  faltaPagar,
   faltamParcelas,
   pagoEstimado,
   parcelaAtual,
+  parcelaEstimada,
   pctQuitado,
+  saldoDevedor,
+  temCustoTotal,
   totais,
   type Consorcio,
   type Reajuste,
@@ -65,6 +70,7 @@ export default function ConsorcioClient() {
   const [reajustes, setReajustes] = useState<Reajuste[]>([])
   const [carregado, setCarregado] = useState(false)
   const [erro, setErro] = useState<string | null>(null)
+  const [saldoDe, setSaldoDe] = useState<Consorcio | null>(null)
 
   const api = useCallback(
     async (url: string, init?: RequestInit) => {
@@ -135,6 +141,7 @@ export default function ConsorcioClient() {
     { name: 'prazo_meses', label: 'Prazo total', type: 'number' as const, casas: 0, sufixo: 'meses', valor: c ? String(c.prazo_meses) : undefined },
     { name: 'parcelas_pagas', label: 'Parcelas já pagas', type: 'number' as const, casas: 0, valor: c ? String(c.parcelas_pagas) : undefined },
     { name: 'valor_parcela', label: 'Valor da 1ª parcela (ou a atual, se não souber o histórico)', type: 'money' as const, prefixo: 'R$', valor: c ? String(c.valor_parcela) : undefined },
+    { name: 'custo_total', label: 'Custo total (opcional, como aparece no app da administradora)', type: 'money' as const, prefixo: 'R$', valor: c?.custo_total ? String(c.custo_total) : undefined },
     { name: 'status', label: 'Situação', type: 'select' as const, options: opcoes(STATUS), valor: c?.status },
   ]
   const corpo = (v: Record<string, string>) => ({
@@ -145,6 +152,7 @@ export default function ConsorcioClient() {
     prazo_meses: Number(v.prazo_meses) || 1,
     parcelas_pagas: Number(v.parcelas_pagas) || 0,
     valor_parcela: Number(v.valor_parcela) || 0,
+    custo_total: Number(v.custo_total) || null,
     status: v.status,
   })
 
@@ -257,7 +265,12 @@ export default function ConsorcioClient() {
               sub={`${t.emAndamento} em andamento`}
             />
             <StatCard label="Já pago" value={formatBRL(t.pago)} icon={Wallet} sub="Também aparece no Patrimônio" />
-            <StatCard label="Falta pagar (estimado)" value={formatBRL(t.falta)} icon={Hourglass} />
+            <StatCard
+              label={t.faltaExata ? 'Saldo devedor' : 'Falta pagar (estimado)'}
+              value={formatBRL(t.falta)}
+              icon={Hourglass}
+              sub={t.faltaExata ? 'Pelo custo total das cartas' : 'Informe o custo total pra ter o valor exato'}
+            />
           </div>
 
           <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
@@ -440,10 +453,26 @@ export default function ConsorcioClient() {
                       <div className="font-semibold tabular-nums">{formatBRL(pagoEstimado(c, reajustes))}</div>
                     </div>
                     <div className="text-right">
-                      <div className="text-muted-foreground">Falta ≈</div>
-                      <div className="font-semibold tabular-nums">{formatBRL(faltaPagar(c, reajustes))}</div>
+                      <div className="text-muted-foreground">
+                        {temCustoTotal(c) ? 'Saldo devedor' : 'Falta ≈'}
+                      </div>
+                      <div className="font-semibold tabular-nums">{formatBRL(saldoDevedor(c, reajustes))}</div>
+                      {temCustoTotal(c) && (
+                        <div className="text-muted-foreground">
+                          de {formatBRL(Number(c.custo_total))}
+                        </div>
+                      )}
                     </div>
                   </div>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    className="mt-2 self-start text-muted-foreground"
+                    onClick={() => setSaldoDe(c)}
+                  >
+                    <ListOrdered /> Saldo mês a mês
+                  </Button>
                 </Card>
               )
             })}
@@ -451,10 +480,64 @@ export default function ConsorcioClient() {
 
           <p className="mt-4 text-xs text-muted-foreground">
             “Já pago” soma cada parcela pelo valor da época. Quando a parcela for reajustada, registre no
-            botão Reajustar parcela do card. “Falta” é estimado pela parcela atual.
+            botão Reajustar parcela do card. Com o custo total informado, o saldo devedor é o custo
+            total menos o já pago; sem ele, é estimado pela parcela atual.
           </p>
         </>
       )}
+
+      <Modal
+        open={saldoDe !== null}
+        onClose={() => setSaldoDe(null)}
+        title={saldoDe ? `${saldoDe.nome} · saldo mês a mês` : ''}
+      >
+        {saldoDe && <SaldoMesAMes c={saldoDe} reajustes={reajustes} />}
+      </Modal>
     </PageLayout>
+  )
+}
+
+function SaldoMesAMes({ c, reajustes }: { c: Consorcio; reajustes: Reajuste[] }) {
+  const linhas = evolucaoSaldo(c, reajustes)
+  const estimada = parcelaEstimada(c, reajustes)
+  return (
+    <div className="space-y-3">
+      <p className="text-xs text-muted-foreground">
+        {temCustoTotal(c)
+          ? `Custo total de ${formatBRL(Number(c.custo_total))}. As parcelas que faltam são o saldo devedor dividido pelos meses restantes${estimada !== null ? ` (${formatBRL(estimada)} por mês)` : ''}.`
+          : 'Sem o custo total, o saldo é estimado pela parcela atual. Informe o custo total no lápis do card pra ter o valor exato.'}
+      </p>
+      <div className="max-h-[60vh] overflow-y-auto rounded-lg border border-border">
+        <table className="w-full text-sm">
+          <thead className="sticky top-0 border-b border-border bg-card text-left text-xs text-muted-foreground">
+            <tr>
+              <th className="px-3 py-2 font-medium">Parcela</th>
+              <th className="px-3 py-2 text-right font-medium">Valor</th>
+              <th className="px-3 py-2 text-right font-medium">Pago até aqui</th>
+              <th className="px-3 py-2 text-right font-medium">Saldo devedor</th>
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-border">
+            {linhas.map((l) => (
+              <tr
+                key={l.parcela}
+                className={cn(
+                  !l.paga && 'text-muted-foreground',
+                  l.parcela === c.parcelas_pagas && 'bg-primary/10 font-semibold text-foreground',
+                )}
+              >
+                <td className="px-3 py-1.5 tabular-nums">
+                  {l.parcela}ª{l.parcela === c.parcelas_pagas && ' · última paga'}
+                </td>
+                <td className="px-3 py-1.5 text-right tabular-nums">{formatBRL(l.valor)}</td>
+                <td className="px-3 py-1.5 text-right tabular-nums">{formatBRL(l.pago)}</td>
+                <td className="px-3 py-1.5 text-right tabular-nums">{formatBRL(l.saldo)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <p className="text-xs text-muted-foreground">Em cinza, as parcelas que ainda vão vencer.</p>
+    </div>
   )
 }

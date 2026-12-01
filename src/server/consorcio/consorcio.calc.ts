@@ -12,6 +12,8 @@ export type Consorcio = {
   prazo_meses: number
   parcelas_pagas: number
   valor_parcela: number | string
+  /** Custo total da cota, como a administradora informa (opcional). */
+  custo_total?: number | string | null
   status: StatusConsorcio
 }
 
@@ -64,6 +66,61 @@ export const pagoEstimado = (c: Consorcio, reajustes: Reajuste[] = []) =>
 export const faltaPagar = (c: Consorcio, reajustes: Reajuste[] = []) =>
   c.status === 'encerrado' ? 0 : somaParcelas(c, reajustes, c.parcelas_pagas + 1, c.prazo_meses)
 
+/** Tem o custo total informado? Aí o saldo devedor é exato. */
+export const temCustoTotal = (c: Consorcio) => Number(c.custo_total) > 0
+
+/**
+ * Saldo devedor: custo total menos o já pago, quando o custo total foi
+ * informado; senão, a estimativa pelas parcelas restantes.
+ */
+export function saldoDevedor(c: Consorcio, reajustes: Reajuste[] = []) {
+  if (c.status === 'encerrado') return 0
+  if (!temCustoTotal(c)) return faltaPagar(c, reajustes)
+  return Math.max(0, Number(c.custo_total) - pagoEstimado(c, reajustes))
+}
+
+/** Parcela que zera o saldo no prazo: saldo devedor ÷ parcelas restantes. */
+export function parcelaEstimada(c: Consorcio, reajustes: Reajuste[] = []): number | null {
+  const faltam = faltamParcelas(c)
+  if (!temCustoTotal(c) || faltam === 0) return null
+  return saldoDevedor(c, reajustes) / faltam
+}
+
+export type LinhaSaldo = {
+  parcela: number
+  valor: number
+  /** Pago acumulado até esta parcela. */
+  pago: number
+  /** Saldo devedor depois desta parcela. */
+  saldo: number
+  paga: boolean
+}
+
+/**
+ * Saldo devedor parcela a parcela. Parcelas pagas usam o valor da época;
+ * as futuras, a parcela estimada (com custo total) ou o valor vigente.
+ */
+export function evolucaoSaldo(c: Consorcio, reajustes: Reajuste[] = []): LinhaSaldo[] {
+  const estimada = parcelaEstimada(c, reajustes)
+  const custo = temCustoTotal(c) ? Number(c.custo_total) : null
+  const valores = Array.from({ length: c.prazo_meses }, (_, i) => {
+    const n = i + 1
+    return n <= c.parcelas_pagas || estimada === null ? valorDaParcela(c, reajustes, n) : estimada
+  })
+  const total = custo ?? valores.reduce((s, v) => s + v, 0)
+  let pago = 0
+  return valores.map((valor, i) => {
+    pago += valor
+    return {
+      parcela: i + 1,
+      valor,
+      pago,
+      saldo: Math.max(0, Math.round((total - pago) * 100) / 100),
+      paga: i + 1 <= c.parcelas_pagas,
+    }
+  })
+}
+
 /** Faixas pra exibir o histórico: "1ª–12ª: R$ 850 · 13ª em diante: R$ 905 (+6,5%)". */
 export function faixasDeParcela(c: Consorcio, reajustes: Reajuste[]) {
   const lista = reajustesDe(c, reajustes).filter((r) => r.a_partir_parcela > 1)
@@ -89,7 +146,9 @@ export function totais(lista: Consorcio[], reajustes: Reajuste[] = []) {
   return {
     cartas: lista.filter((c) => c.status !== 'encerrado').reduce((s, c) => s + Number(c.valor_carta), 0),
     pago: lista.reduce((s, c) => s + pagoEstimado(c, reajustes), 0),
-    falta: lista.reduce((s, c) => s + faltaPagar(c, reajustes), 0),
+    falta: lista.reduce((s, c) => s + saldoDevedor(c, reajustes), 0),
+    /** Todos os que ainda devem têm custo total: o "falta" é exato. */
+    faltaExata: lista.every((c) => c.status === 'encerrado' || temCustoTotal(c)),
     parcelaMensal: andamento.reduce((s, c) => s + parcelaAtual(c, reajustes), 0),
     emAndamento: andamento.length,
     contemplados: lista.filter((c) => c.status === 'contemplado').length,
