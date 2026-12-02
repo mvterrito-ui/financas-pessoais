@@ -146,7 +146,11 @@ export async function cdiAnual(): Promise<number | null> {
   ]
   for (const [url, ler] of fontes) {
     try {
-      const res = await fetch(url, { headers: { 'User-Agent': 'Mozilla/5.0' }, next: { revalidate: 86400 } })
+      const res = await fetch(url, {
+        headers: { 'User-Agent': 'Mozilla/5.0' },
+        next: { revalidate: 86400 },
+        signal: AbortSignal.timeout(4000),
+      })
       if (!res.ok) continue
       const valor = Number(ler(await res.json()))
       if (Number.isFinite(valor) && valor > 0 && valor < 100) return valor
@@ -163,8 +167,14 @@ export async function cdiAnual(): Promise<number | null> {
 
 const FRANKFURTER = 'https://api.frankfurter.dev/v1'
 
-async function json(url: string, revalidate: number): Promise<unknown> {
-  const res = await fetch(url, { headers: { 'User-Agent': 'Mozilla/5.0' }, next: { revalidate } })
+// Tempo limite: uma fonte travada não pode segurar a resposta (nem impedir
+// que a próxima fonte seja tentada).
+async function json(url: string, revalidate: number, limiteMs = 4000): Promise<unknown> {
+  const res = await fetch(url, {
+    headers: { 'User-Agent': 'Mozilla/5.0' },
+    next: { revalidate },
+    signal: AbortSignal.timeout(limiteMs),
+  })
   if (!res.ok) throw new Error(`HTTP ${res.status}`)
   return res.json()
 }
@@ -201,8 +211,8 @@ export async function cambioHoje(): Promise<(Rates & { data: string }) | null> {
     try {
       const r = await fonte()
       if (r && valida(r)) return r
-    } catch {
-      // tenta a próxima fonte
+    } catch (e) {
+      console.warn(`[cotacao] fonte ${fontes.indexOf(fonte) + 1} falhou: ${(e as Error).message}`)
     }
   }
   return null
@@ -211,11 +221,13 @@ export async function cambioHoje(): Promise<(Rates & { data: string }) | null> {
 /** Fechamento de cada mês desde 2016 (cache de 12 h). */
 export async function cambioMensal(): Promise<RatesPorMes> {
   try {
-    const d = (await json(`${FRANKFURTER}/2016-01-01..?from=USD&to=BRL,EUR`, 43200)) as {
+    const d = (await json(`${FRANKFURTER}/2016-01-01..?from=USD&to=BRL,EUR`, 43200, 10000)) as {
       rates: Record<string, { BRL?: number; EUR?: number }>
     }
     return fechamentoMensal(d.rates)
-  } catch {
+  } catch (e) {
+    // Sem histórico, os meses passados usam a cotação de hoje.
+    console.warn(`[cotacao] histórico mensal falhou: ${(e as Error).message}`)
     return {}
   }
 }
