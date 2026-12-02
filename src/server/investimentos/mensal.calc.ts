@@ -1,11 +1,14 @@
 // Investimento lançado mês a mês (Cripto e Renda Fixa): cada mês guarda o
 // total aplicado e o valor atual naquele mês. Mês sem registro repete o
-// último mês preenchido antes dele.
+// último mês preenchido antes dele. Ao remover, grava-se um mês "encerrado"
+// (valor zero): dali em diante a linha some, e os meses anteriores ficam.
 
 export type Posicao = {
   mes: string // 'AAAA-MM-01'
   aplicado: number | string
   atual: number | string
+  /** Mês de encerramento: a linha foi removida a partir dele. */
+  encerrado?: boolean | null
 }
 
 export type Resumo = {
@@ -20,6 +23,8 @@ export type Resumo = {
 export type PosicaoNoMes = Resumo & {
   /** 'AAAA-MM' do registro usado; null quando não há nenhum até o mês. */
   base: string | null
+  /** O registro usado é o de encerramento (a linha já tinha sido removida). */
+  encerrado: boolean
 }
 
 const centavos = (n: number) => Math.round(n * 100) / 100
@@ -39,11 +44,30 @@ export function posicao(regs: Posicao[], ateMes?: string): PosicaoNoMes {
     if (ateMes && m > ateMes) continue
     if (!achado || m > achado.mes.slice(0, 7)) achado = r
   }
-  if (!achado) return { ...resumo(0, 0), base: null }
+  if (!achado) return { ...resumo(0, 0), base: null, encerrado: false }
+  const base = achado.mes.slice(0, 7)
+  if (achado.encerrado) return { ...resumo(0, 0), base, encerrado: true }
   return {
     ...resumo(Number(achado.aplicado) || 0, Number(achado.atual) || 0),
-    base: achado.mes.slice(0, 7),
+    base,
+    encerrado: false,
   }
+}
+
+/** 'AAAA-MM' em que a linha foi removida, ou null se continua aberta. */
+export function encerramento(regs: Posicao[]): string | null {
+  const p = posicao(regs)
+  return p.encerrado ? p.base : null
+}
+
+/**
+ * A linha aparece no mês? Aberta: sempre. Removida: só nos meses em que já
+ * existia e antes do encerramento.
+ */
+export function visivelNoMes(regs: Posicao[], mes: string): boolean {
+  const fim = encerramento(regs)
+  if (fim === null) return true
+  return mes < fim && posicao(regs, mes).base !== null
 }
 
 /** Soma das posições de várias linhas no mês. */

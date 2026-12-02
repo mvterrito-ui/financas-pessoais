@@ -8,6 +8,8 @@ export type FixedIncome = {
   valor_aplicado: number | string
   valor_atual: number | string
   vencimento: string | null
+  /** false = removido (aparece só nos meses anteriores à remoção). */
+  ativo?: boolean
 }
 
 export function rendimento(f: FixedIncome): number {

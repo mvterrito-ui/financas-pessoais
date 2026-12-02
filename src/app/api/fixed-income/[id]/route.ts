@@ -11,7 +11,7 @@ export async function PATCH(request: Request, { params }: Params) {
 export async function DELETE(_req: Request, { params }: Params) {
   const { id } = await params
   return withAuth(async (ctx) => {
-    await fixedIncomeService.softDelete(ctx, id)
+    await fixedIncomeService.remover(ctx, id)
     return { ok: true }
   })
 }

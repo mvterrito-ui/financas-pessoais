@@ -182,9 +182,16 @@ export default function DashboardClient() {
       .catch(() => {})
   }, [tickersExterior, api])
 
-  // Lançamentos do mês selecionado.
+  // Lançamentos do mês selecionado. Trocando de mês rápido, a resposta
+  // atrasada do mês anterior é descartada.
   useEffect(() => {
-    api(`/api/transaction?de=${mes}-01&ate=${fimDoMes(mes)}`).then(setTxs).catch(falhou)
+    let vivo = true
+    api(`/api/transaction?de=${mes}-01&ate=${fimDoMes(mes)}`)
+      .then((t) => vivo && setTxs(t))
+      .catch((e) => vivo && falhou(e))
+    return () => {
+      vivo = false
+    }
   }, [mes, api, falhou])
 
   // ---- Cálculos ----

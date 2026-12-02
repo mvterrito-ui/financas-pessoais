@@ -1,6 +1,6 @@
 'use client'
 
-import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
 import { useRouter } from 'next/navigation'
 import {
   Wallet,
@@ -123,7 +123,11 @@ export default function FluxoClient() {
   }, [api])
 
   // Lançamentos recarregam sempre que um filtro muda (filtro vai pro back).
+  // Só a resposta da chamada mais recente vale: trocando de mês rápido, uma
+  // resposta atrasada do mês anterior não pode sobrescrever a do mês novo.
+  const ultimaTx = useRef(0)
   const carregarTx = useCallback(async () => {
+    const n = ++ultimaTx.current
     try {
       const params = new URLSearchParams()
       if (fMes) {
@@ -137,10 +141,11 @@ export default function FluxoClient() {
         // Previsões das recorrências só fazem sentido com um mês escolhido.
         fMes ? api(`/api/recorrencia/previstos?mes=${fMes}-01`) : Promise.resolve([]),
       ])
+      if (n !== ultimaTx.current) return
       setTxs(t)
       setPrevistos(pv)
     } catch (e) {
-      setErro((e as Error).message)
+      if (n === ultimaTx.current) setErro((e as Error).message)
     }
   }, [api, fMes, fTipo])
 

@@ -29,7 +29,13 @@ import { formatData, rotuloMes } from '@/lib/utils'
 import { formatBRL } from '@/server/fluxo/fluxo.calc'
 import { mesAtualBR } from '@/server/patrimonio/patrimonio.calc'
 import type { FixedIncome } from '@/server/renda-fixa/renda-fixa.calc'
-import { primeiroDia, somaPosicoes, type Posicao } from '@/server/investimentos/mensal.calc'
+import {
+  encerramento,
+  primeiroDia,
+  somaPosicoes,
+  visivelNoMes,
+  type Posicao,
+} from '@/server/investimentos/mensal.calc'
 
 type FixedIncomeMes = Posicao & { id: string; fixed_income_id: string }
 
@@ -62,7 +68,10 @@ export default function RendaFixaClient() {
 
   const carregar = useCallback(async () => {
     try {
-      const [i, m] = await Promise.all([api('/api/fixed-income'), api('/api/fixed-income/mes')])
+      const [i, m] = await Promise.all([
+        api('/api/fixed-income?todos=1'),
+        api('/api/fixed-income/mes'),
+      ])
       setItens(i)
       setMovs(m)
     } catch (e) {
@@ -75,9 +84,15 @@ export default function RendaFixaClient() {
   }, [carregar])
 
   const movsDe = (id: string) => movs.filter((m) => m.fixed_income_id === id)
-  // Totais só dos títulos ativos (removidos ficam fora).
+  // Removido com mês de encerramento: aparece só nos meses anteriores a ele.
+  // Removido antes disso existir: fica de fora.
+  const visiveis = itens.filter((f) => {
+    const regs = movsDe(f.id)
+    if (f.ativo === false && encerramento(regs) === null) return false
+    return visivelNoMes(regs, mes)
+  })
   const t = somaPosicoes(
-    itens.map((f) => movsDe(f.id)),
+    visiveis.map((f) => movsDe(f.id)),
     mes,
   )
 
@@ -175,7 +190,9 @@ export default function RendaFixaClient() {
 
   async function excluir(id: string) {
     try {
-      if (!confirm('Remover esta aplicação?')) return
+      const atual = rotuloMes(mesAtualBR().slice(0, 7))
+      const aviso = `Remover esta aplicação?\n\nEla sai a partir de ${atual}. Os meses anteriores continuam no histórico e no Patrimônio.`
+      if (!confirm(aviso)) return
       await api(`/api/fixed-income/${id}`, { method: 'DELETE' })
       await carregar()
     } catch (e) {
@@ -232,7 +249,7 @@ export default function RendaFixaClient() {
         </p>
       )}
 
-      {itens.length === 0 ? (
+      {itens.every((f) => f.ativo === false) ? (
         <EmptyState
           icon={Landmark}
           titulo="Nenhuma aplicação ainda"
@@ -251,39 +268,47 @@ export default function RendaFixaClient() {
           fmt={formatBRL}
           onSalvar={salvarMes}
           onHistorico={(id) => setHistorico(itens.find((f) => f.id === id) ?? null)}
-          linhas={itens.map((f) => ({
-            chave: f.id,
-            regs: movsDe(f.id),
-            titulo: f.nome,
-            subtitulo:
-              [f.tipo, f.instituicao, f.vencimento ? `vence ${formatData(f.vencimento)}` : null]
-                .filter(Boolean)
-                .join(' · ') || undefined,
-            acoes: (
-              <>
-                <Button
-                  variant="ghost"
-                  size="icon"
-                  className="h-8 w-8 text-muted-foreground hover:text-foreground"
-                  onClick={() => editar(f)}
-                  aria-label={`Editar ${f.nome}`}
-                  title="Editar aplicação"
-                >
-                  <Pencil className="h-4 w-4" />
-                </Button>
-                <Button
-                  variant="ghost"
-                  size="icon"
-                  className="h-8 w-8 text-muted-foreground hover:text-destructive"
-                  onClick={() => excluir(f.id)}
-                  aria-label={`Remover ${f.nome}`}
-                  title="Remover aplicação"
-                >
-                  <Trash2 className="h-4 w-4" />
-                </Button>
-              </>
-            ),
-          }))}
+          linhas={visiveis.map((f) => {
+            const fim = f.ativo === false ? encerramento(movsDe(f.id)) : null
+            return {
+              chave: f.id,
+              regs: movsDe(f.id),
+              titulo: f.nome,
+              subtitulo:
+                [
+                  f.tipo,
+                  f.instituicao,
+                  f.vencimento ? `vence ${formatData(f.vencimento)}` : null,
+                  fim ? `removida em ${rotuloMes(fim)}` : null,
+                ]
+                  .filter(Boolean)
+                  .join(' · ') || undefined,
+              acoes: fim ? undefined : (
+                <>
+                  <Button
+                    variant="ghost"
+                    size="icon"
+                    className="h-8 w-8 text-muted-foreground hover:text-foreground"
+                    onClick={() => editar(f)}
+                    aria-label={`Editar ${f.nome}`}
+                    title="Editar aplicação"
+                  >
+                    <Pencil className="h-4 w-4" />
+                  </Button>
+                  <Button
+                    variant="ghost"
+                    size="icon"
+                    className="h-8 w-8 text-muted-foreground hover:text-destructive"
+                    onClick={() => excluir(f.id)}
+                    aria-label={`Remover ${f.nome}`}
+                    title="Remover aplicação"
+                  >
+                    <Trash2 className="h-4 w-4" />
+                  </Button>
+                </>
+              ),
+            }
+          })}
         />
       )}
 

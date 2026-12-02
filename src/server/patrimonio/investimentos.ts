@@ -1,10 +1,10 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { precosB3, precosExterior } from '@/server/cotacao'
-import { ok } from '@/server/fluxo/crud'
+import { buscarTudo, ok } from '@/server/fluxo/crud'
 import { totais as carteiraTotais, type Fii } from '@/server/fii/fii.calc'
 import { totais as rfTotais, type FixedIncome } from '@/server/renda-fixa/renda-fixa.calc'
 import { valorAtual as criptoValor, totalCripto, type CryptoMes } from '@/server/cripto/cripto.calc'
-import { somaPosicoes, type Posicao } from '@/server/investimentos/mensal.calc'
+import { encerramento, somaPosicoes, type Posicao } from '@/server/investimentos/mensal.calc'
 import { pagoEstimado, type Consorcio, type Reajuste } from '@/server/consorcio/consorcio.calc'
 import { ORIGENS, mesAtualBR, type Origem } from './patrimonio.calc'
 
@@ -16,6 +16,19 @@ import { ORIGENS, mesAtualBR, type Origem } from './patrimonio.calc'
 
 const centavos = (n: number) => Math.round(Math.max(0, n) * 100) / 100
 
+// Linhas mensais do tenant, todas as páginas (o Supabase corta em 1000).
+async function meses<T>(sb: SupabaseClient, tenantId: string, tabela: string, colunas = '*') {
+  const linhas = await buscarTudo((de, ate) =>
+    sb
+      .from(tabela)
+      .select(colunas)
+      .eq('tenant_id', tenantId)
+      .order('mes', { ascending: true })
+      .order('id', { ascending: true })
+      .range(de, ate),
+  )
+  return linhas as T[]
+}
 
 // Garante os lugares automáticos do tenant (cria na 1ª vez).
 // unique (tenant_id, origem) + ignoreDuplicates => seguro em chamadas paralelas.
@@ -54,7 +67,7 @@ async function valoresAtuais(
     ativos('acao').then(ok) as Promise<Fii[]>,
     ativos('acao_exterior').then(ok) as Promise<Fii[]>,
     ativos('fixed_income').then(ok) as Promise<FixedIncome[]>,
-    sb.from('crypto_mes').select('*').eq('tenant_id', tenantId).then(ok) as Promise<CryptoMes[]>,
+    meses<CryptoMes>(sb, tenantId, 'crypto_mes'),
     ativos('consorcio').then(ok) as Promise<Consorcio[]>,
     sb
       .from('consorcio_reajuste')
@@ -98,15 +111,17 @@ async function carregarManuais(sb: SupabaseClient, tenantId: string, mes: string
   // Inclui os ocultos: ocultar só tira da lista, o valor continua contando.
   if (manuais.length === 0) return 0
 
-  const snaps = ok(
-    await sb
+  const snaps = (await buscarTudo((de, ate) =>
+    sb
       .from('wealth_snapshot')
       .select('place_id, mes, valor')
       .eq('tenant_id', tenantId)
       .in('place_id', manuais.map((p) => p.id))
       .lte('mes', mes)
-      .order('mes', { ascending: false }),
-  ) as { place_id: string; mes: string; valor: number | string }[]
+      .order('mes', { ascending: false })
+      .order('place_id', { ascending: true })
+      .range(de, ate),
+  )) as { place_id: string; mes: string; valor: number | string }[]
 
   const novos = manuais.flatMap(({ id }) => {
     const doLugar = snaps.filter((s) => s.place_id === id) // já em ordem decrescente
@@ -128,30 +143,30 @@ function proximoMes(ym: string) {
 
 // Cripto e Renda Fixa são lançados mês a mês: os meses passados do Patrimônio
 // seguem esses lançamentos (mês sem lançamento repete o anterior). Meses antes
-// do primeiro lançamento ficam como estão.
+// do primeiro lançamento ficam como estão. Título ou corretora removidos
+// continuam contando até o mês de encerramento.
 async function historicoMensal(
   sb: SupabaseClient,
   tenantId: string,
   ids: Record<Origem, string>,
   mesAtual: string,
 ) {
+  type MesRF = Posicao & { fixed_income_id: string }
   const [cripto, titulos, rfMeses] = await Promise.all([
-    sb.from('crypto_mes').select('*').eq('tenant_id', tenantId).then(ok) as Promise<CryptoMes[]>,
+    meses<CryptoMes>(sb, tenantId, 'crypto_mes'),
     sb
       .from('fixed_income')
-      .select('id')
+      .select('id, ativo')
       .eq('tenant_id', tenantId)
-      .eq('ativo', true)
-      .then(ok) as Promise<{ id: string }[]>,
-    sb
-      .from('fixed_income_mes')
-      .select('fixed_income_id, mes, aplicado, atual')
-      .eq('tenant_id', tenantId)
-      .then(ok) as Promise<(Posicao & { fixed_income_id: string })[]>,
+      .then(ok) as Promise<{ id: string; ativo: boolean }[]>,
+    meses<MesRF>(sb, tenantId, 'fixed_income_mes', 'id, fixed_income_id, mes, aplicado, atual, encerrado'),
   ])
-  const ativos = new Set(titulos.map((t) => t.id))
-  const rf = rfMeses.filter((r) => ativos.has(r.fixed_income_id))
-  const porTitulo = [...ativos].map((id) => rf.filter((r) => r.fixed_income_id === id))
+  const porTitulo = titulos
+    .map((t) => ({ ...t, regs: rfMeses.filter((r) => r.fixed_income_id === t.id) }))
+    // Removido antes do mês de encerramento existir: fica de fora, como antes.
+    .filter((t) => t.ativo || encerramento(t.regs) !== null)
+    .map((t) => t.regs)
+  const rf = porTitulo.flat()
 
   const fim = mesAtual.slice(0, 7)
   const linhas: { tenant_id: string; place_id: string; mes: string; valor: number }[] = []

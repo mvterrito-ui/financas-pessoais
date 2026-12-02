@@ -1,5 +1,13 @@
 import { describe, it, expect } from 'vitest'
-import { doMes, posicao, primeiroDia, somaPosicoes, type Posicao } from './mensal.calc'
+import {
+  doMes,
+  encerramento,
+  posicao,
+  primeiroDia,
+  somaPosicoes,
+  visivelNoMes,
+  type Posicao,
+} from './mensal.calc'
 
 const regs: Posicao[] = [
   { mes: '2026-01-01', aplicado: 1000, atual: 1050 },
@@ -14,6 +22,7 @@ describe('mensal.calc', () => {
       resultado: -49.5,
       retorno: (-49.5 / 1300) * 100,
       base: '2026-03',
+      encerrado: false,
     })
   })
 
@@ -47,5 +56,26 @@ describe('mensal.calc', () => {
     expect(doMes(regs, '2026-03')?.aplicado).toBe('1300')
     expect(doMes(regs, '2026-02')).toBeUndefined()
     expect(primeiroDia('2026-07')).toBe('2026-07-01')
+  })
+
+  it('encerramento zera dali em diante e mantém os meses anteriores', () => {
+    const removido: Posicao[] = [
+      ...regs,
+      { mes: '2026-06-01', aplicado: 0, atual: 0, encerrado: true },
+    ]
+    expect(posicao(removido, '2026-05').atual).toBe(1250.5)
+    expect(posicao(removido, '2026-06')).toMatchObject({ atual: 0, encerrado: true })
+    expect(posicao(removido, '2026-09').atual).toBe(0)
+    expect(encerramento(removido)).toBe('2026-06')
+    expect(encerramento(regs)).toBeNull()
+    expect(somaPosicoes([removido], '2026-04').atual).toBe(1250.5)
+  })
+
+  it('linha removida só aparece nos meses em que existia', () => {
+    const removido: Posicao[] = [...regs, { mes: '2026-06-01', aplicado: 0, atual: 0, encerrado: true }]
+    expect(visivelNoMes(removido, '2025-12')).toBe(false)
+    expect(visivelNoMes(removido, '2026-02')).toBe(true)
+    expect(visivelNoMes(removido, '2026-06')).toBe(false)
+    expect(visivelNoMes(regs, '2025-12')).toBe(true)
   })
 })

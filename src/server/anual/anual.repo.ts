@@ -50,13 +50,17 @@ export const lancamentoRepo = {
 }
 
 export const valorRepo = {
+  // Paginado: com uns 85 itens os 12 meses já passam do limite de 1000 linhas.
   async doAno(sb: SupabaseClient, ano: number) {
-    return ok(
-      await sb
+    return buscarTudo<{ item_id: string; mes: string; valor: number | string }>((de, ate) =>
+      sb
         .from('annual_value')
         .select('item_id, mes, valor')
         .gte('mes', `${ano}-01-01`)
-        .lte('mes', `${ano}-12-01`),
+        .lte('mes', `${ano}-12-01`)
+        .order('mes')
+        .order('item_id')
+        .range(de, ate),
     )
   },
 

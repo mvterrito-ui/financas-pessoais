@@ -1,8 +1,10 @@
 import { withAuth } from '@/server/http'
 import { fixedIncomeService } from '@/server/renda-fixa/fixed-income.service'
 
-export function GET() {
-  return withAuth((ctx) => fixedIncomeService.list(ctx))
+// GET -> títulos ativos; ?todos=1 inclui os removidos
+export function GET(request: Request) {
+  const todos = new URL(request.url).searchParams.get('todos') === '1'
+  return withAuth((ctx) => fixedIncomeService.list(ctx, todos))
 }
 
 export function POST(request: Request) {

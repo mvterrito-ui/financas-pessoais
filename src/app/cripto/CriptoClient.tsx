@@ -40,7 +40,12 @@ import {
   type CryptoItem,
   type CryptoMes,
 } from '@/server/cripto/cripto.calc'
-import { posicao, primeiroDia } from '@/server/investimentos/mensal.calc'
+import {
+  encerramento,
+  posicao,
+  primeiroDia,
+  visivelNoMes,
+} from '@/server/investimentos/mensal.calc'
 
 const fmtUSD = (v: number) => v.toLocaleString('pt-BR', { style: 'currency', currency: 'USD' })
 
@@ -90,6 +95,8 @@ export default function CriptoClient() {
     (exchange: string) => movs.filter((m) => m.exchange === exchange),
     [movs],
   )
+  // Removida: aparece só nos meses anteriores ao encerramento.
+  const visiveis = nomes.filter((n) => visivelNoMes(movsDe(n), mes))
   const t = totalCripto(movs, mes)
 
   async function salvarMes(exchange: string, mesAlvo: string, campos: CamposMes) {
@@ -117,7 +124,7 @@ export default function CriptoClient() {
     })
     const nome = v?.exchange?.trim()
     if (!v || !nome) return
-    if (nomes.includes(nome)) {
+    if (nomes.some((n) => n === nome && encerramento(movsDe(n)) === null)) {
       setErro(`A corretora ${nome} já existe.`)
       return
     }
@@ -147,7 +154,9 @@ export default function CriptoClient() {
   }
 
   async function excluir(exchange: string) {
-    if (!confirm(`Remover a corretora ${exchange}?\n\nTodos os meses dela são apagados.`)) return
+    const atual = rotuloMes(mesAtualBR().slice(0, 7))
+    const aviso = `Remover a corretora ${exchange}?\n\nEla sai a partir de ${atual}. Os meses anteriores continuam no histórico e no Patrimônio.`
+    if (!confirm(aviso)) return
     setErro(null)
     try {
       await api(`/api/crypto?exchange=${encodeURIComponent(exchange)}`, { method: 'DELETE' })
@@ -314,44 +323,55 @@ export default function CriptoClient() {
           fmt={fmtUSD}
           onSalvar={salvarMes}
           onHistorico={setHistorico}
-          linhas={nomes.map((n) => ({
-            chave: n,
-            regs: movsDe(n),
-            titulo: (
-              <button
-                onClick={() => abrirDetalhe(n)}
-                className="text-primary underline-offset-2 hover:underline"
-                title="Ver detalhamento"
-              >
-                {n}
-                <ChevronRight className="ml-0.5 inline h-3.5 w-3.5" />
-              </button>
-            ),
-            acoes: (
-              <>
-                <Button
-                  variant="ghost"
-                  size="icon"
-                  className="h-8 w-8 text-muted-foreground hover:text-foreground"
-                  onClick={() => renomear(n)}
-                  aria-label={`Editar ${n}`}
-                  title="Editar nome"
+          linhas={visiveis.map((n) => {
+            const fim = encerramento(movsDe(n))
+            if (fim) {
+              return {
+                chave: n,
+                regs: movsDe(n),
+                titulo: n,
+                subtitulo: `Removida em ${rotuloMes(fim)}`,
+              }
+            }
+            return {
+              chave: n,
+              regs: movsDe(n),
+              titulo: (
+                <button
+                  onClick={() => abrirDetalhe(n)}
+                  className="text-primary underline-offset-2 hover:underline"
+                  title="Ver detalhamento"
                 >
-                  <Pencil className="h-4 w-4" />
-                </Button>
-                <Button
-                  variant="ghost"
-                  size="icon"
-                  className="h-8 w-8 text-muted-foreground hover:text-destructive"
-                  onClick={() => excluir(n)}
-                  aria-label={`Remover ${n}`}
-                  title="Remover corretora"
-                >
-                  <Trash2 className="h-4 w-4" />
-                </Button>
-              </>
-            ),
-          }))}
+                  {n}
+                  <ChevronRight className="ml-0.5 inline h-3.5 w-3.5" />
+                </button>
+              ),
+              acoes: (
+                <>
+                  <Button
+                    variant="ghost"
+                    size="icon"
+                    className="h-8 w-8 text-muted-foreground hover:text-foreground"
+                    onClick={() => renomear(n)}
+                    aria-label={`Editar ${n}`}
+                    title="Editar nome"
+                  >
+                    <Pencil className="h-4 w-4" />
+                  </Button>
+                  <Button
+                    variant="ghost"
+                    size="icon"
+                    className="h-8 w-8 text-muted-foreground hover:text-destructive"
+                    onClick={() => excluir(n)}
+                    aria-label={`Remover ${n}`}
+                    title="Remover corretora"
+                  >
+                    <Trash2 className="h-4 w-4" />
+                  </Button>
+                </>
+              ),
+            }
+          })}
         />
       )}
 

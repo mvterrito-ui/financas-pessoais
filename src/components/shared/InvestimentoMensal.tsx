@@ -248,6 +248,16 @@ export function HistoricoMensal({
               const proprio = doMes(regs, mes)
               const p = posicao(regs, mes)
               const chave = `${mes}|${p.base}|${p.aplicado}|${p.atual}`
+              if (p.encerrado) {
+                return (
+                  <tr key={mes}>
+                    <td className="px-3 py-1.5 font-medium capitalize">{nome}</td>
+                    <td colSpan={3} className="px-3 py-1.5 text-muted-foreground">
+                      Removido em {rotuloMes(p.base!)}
+                    </td>
+                  </tr>
+                )
+              }
               return (
                 <tr key={mes}>
                   <td className="px-3 py-1.5 font-medium capitalize">{nome}</td>
