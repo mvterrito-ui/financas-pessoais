@@ -134,8 +134,8 @@ console.log(`tenant ${tenant_id}  ·  dados de ${MESES[0]} a ${MES_ATUAL}`)
 // ---- 2) limpa dados antigos do demo (ordem importa por causa das FKs) ----
 for (const t of [
   'transaction', 'recorrencia', 'annual_value', 'annual_item', 'annual_category', 'annual_group',
-  'crypto_item', 'crypto_mes', 'crypto_summary', 'fii', 'acao', 'acao_exterior', 'fixed_income_mes', 'fixed_income', 'consorcio',
-  'wealth_snapshot', 'wealth_place', 'budget_bucket', 'account', 'category',
+  'crypto_item', 'crypto_mes', 'fii', 'acao', 'acao_exterior', 'fixed_income_mes', 'fixed_income', 'consorcio',
+  'wealth_snapshot', 'wealth_place', 'budget_bucket',
 ]) {
   ok((await supabase.from(t).delete().eq('tenant_id', tenant_id)).error, `limpar ${t}`)
 }

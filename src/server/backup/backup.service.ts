@@ -9,8 +9,6 @@ export const TABELAS_BACKUP = [
   'annual_item',
   'annual_value',
   'budget_bucket',
-  'account',
-  'category',
   'recorrencia',
   'recorrencia_pausa',
   'recorrencia_valor',
@@ -22,7 +20,6 @@ export const TABELAS_BACKUP = [
   'fii',
   'fixed_income',
   'crypto_item',
-  'crypto_summary',
   'crypto_mes',
   'fixed_income_mes',
   'consorcio',
@@ -31,8 +28,8 @@ export const TABELAS_BACKUP = [
 
 export const backupService = {
   /**
-   * Tudo do usuário logado, num objeto só. O filtro por tenant é explícito:
-   * pelo RLS um gerente enxerga outros usuários, e o backup é só da própria conta.
+   * Tudo do usuário logado, num objeto só. O filtro por tenant é explícito,
+   * além do RLS: o backup é só da própria conta.
    */
   gerar: async (ctx: AuthContext) => {
     const tenantId = exigirTenant(ctx)
