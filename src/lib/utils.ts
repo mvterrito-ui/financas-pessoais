@@ -29,7 +29,20 @@ export function fimDoMes(ym: string) {
   return `${ym}-${String(dia).padStart(2, '0')}`
 }
 
-const MESES_PT = ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez']
+const MESES_PT = [
+  'jan',
+  'fev',
+  'mar',
+  'abr',
+  'mai',
+  'jun',
+  'jul',
+  'ago',
+  'set',
+  'out',
+  'nov',
+  'dez',
+]
 // '2026-02' -> 'fev/2026'
 export function rotuloMes(ym: string) {
   const [a, m] = ym.split('-')
@@ -42,3 +55,12 @@ export function mesAnterior(ym: string) {
   const d = new Date(a, m - 2, 1)
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`
 }
+
+// '2026-12' -> '2027-01' (mês seguinte)
+export function proximoMes(ym: string) {
+  const [a, m] = ym.split('-').map(Number)
+  return m === 12 ? `${a + 1}-01` : `${a}-${String(m + 1).padStart(2, '0')}`
+}
+
+// Arredonda pra centavos.
+export const centavos = (n: number) => Math.round(n * 100) / 100

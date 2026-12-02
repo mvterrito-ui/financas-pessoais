@@ -1,7 +1,6 @@
 'use client'
 
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
-import { useRouter } from 'next/navigation'
 import {
   Wallet,
   Plus,
@@ -37,6 +36,7 @@ import { hojeISO, formatData, fimDoMes, rotuloMes } from '@/lib/utils'
 import {
   formatBRL,
   formatMoeda,
+  txEmBRL,
   valorEmBRL,
   gerarParcelas,
   saldo,
@@ -51,6 +51,7 @@ import type { BudgetBucket } from '@/server/orcamento/orcamento.calc'
 import { CategoriaSelect, gruposDoTipo, nomeCategoria, type Plano } from '@/components/shared/CategoriaSelect'
 import { dataNoMes, type Previsto } from '@/server/recorrencia/recorrencia.calc'
 import { useCotacao } from '@/lib/useRates'
+import { useApi } from '@/lib/useApi'
 
 // Função (não constante): a data é a de HOJE no momento em que o formulário
 // abre — como constante, ficava congelada no dia em que a página carregou.
@@ -68,9 +69,8 @@ const novoVazio = () => ({
 })
 
 export default function FluxoClient() {
-  const router = useRouter()
   const ask = usePromptDialog()
-  const { rates, aoVivo } = useCotacao()
+  const { doMes, rotulo } = useCotacao()
 
   const [txs, setTxs] = useState<Transaction[]>([])
   const [fatias, setFatias] = useState<BudgetBucket[]>([])
@@ -96,69 +96,79 @@ export default function FluxoClient() {
     setF((c) => ({ ...c, [k]: v }))
   }
 
-  const api = useCallback(
-    async (url: string, init?: RequestInit) => {
-      const res = await fetch(url, init)
-      if (res.status === 401) {
-        router.push('/login')
-        throw new Error('Sessão expirada')
-      }
-      const body = await res.json().catch(() => null)
-      if (!res.ok) throw new Error(body?.error ?? 'Erro na requisição')
-      return body
-    },
-    [router],
-  )
+  const api = useApi()
 
   // Cadastros (fatias + plano de contas). Recarregam ao abrir o formulário e ao
   // voltar pra aba, pra pegar o que foi criado no Orçamento ou no Controle Anual.
+  const buscarCadastros = useCallback(
+    () => Promise.all([api('/api/budget'), api('/api/anual/estrutura')]),
+    [api],
+  )
   const carregarCadastros = useCallback(async () => {
     try {
-      const [fs, pl] = await Promise.all([api('/api/budget'), api('/api/anual/estrutura')])
+      const [fs, pl] = await buscarCadastros()
       setFatias(fs)
       setPlano(pl)
     } catch (e) {
       setErro((e as Error).message)
     }
-  }, [api])
+  }, [buscarCadastros])
 
   // Lançamentos recarregam sempre que um filtro muda (filtro vai pro back).
+  const buscarTx = useCallback(() => {
+    const params = new URLSearchParams()
+    if (fMes) {
+      params.set('de', `${fMes}-01`)
+      params.set('ate', fimDoMes(fMes))
+    }
+    if (fTipo) params.set('tipo', fTipo)
+    const qs = params.toString()
+    return Promise.all([
+      api('/api/transaction' + (qs ? `?${qs}` : '')),
+      // Previsões das recorrências só fazem sentido com um mês escolhido.
+      fMes ? api(`/api/recorrencia/previstos?mes=${fMes}-01`) : Promise.resolve([]),
+    ])
+  }, [api, fMes, fTipo])
+
   // Só a resposta da chamada mais recente vale: trocando de mês rápido, uma
   // resposta atrasada do mês anterior não pode sobrescrever a do mês novo.
   const ultimaTx = useRef(0)
-  const carregarTx = useCallback(async () => {
+  const aplicarTx = useCallback((busca: ReturnType<typeof buscarTx>) => {
     const n = ++ultimaTx.current
-    try {
-      const params = new URLSearchParams()
-      if (fMes) {
-        params.set('de', `${fMes}-01`)
-        params.set('ate', fimDoMes(fMes))
-      }
-      if (fTipo) params.set('tipo', fTipo)
-      const qs = params.toString()
-      const [t, pv] = await Promise.all([
-        api('/api/transaction' + (qs ? `?${qs}` : '')),
-        // Previsões das recorrências só fazem sentido com um mês escolhido.
-        fMes ? api(`/api/recorrencia/previstos?mes=${fMes}-01`) : Promise.resolve([]),
-      ])
-      if (n !== ultimaTx.current) return
-      setTxs(t)
-      setPrevistos(pv)
-    } catch (e) {
-      if (n === ultimaTx.current) setErro((e as Error).message)
-    }
-  }, [api, fMes, fTipo])
+    return busca
+      .then(([t, pv]) => {
+        if (n !== ultimaTx.current) return
+        setTxs(t)
+        setPrevistos(pv)
+      })
+      .catch((e) => {
+        if (n === ultimaTx.current) setErro((e as Error).message)
+      })
+  }, [])
+  const carregarTx = useCallback(() => aplicarTx(buscarTx()), [aplicarTx, buscarTx])
 
   useEffect(() => {
-    carregarCadastros()
-    const aoVoltar = () => document.visibilityState === 'visible' && carregarCadastros()
+    let vivo = true
+    const atualizar = () =>
+      buscarCadastros()
+        .then(([fs, pl]) => {
+          if (!vivo) return
+          setFatias(fs)
+          setPlano(pl)
+        })
+        .catch((e) => vivo && setErro((e as Error).message))
+    atualizar()
+    const aoVoltar = () => document.visibilityState === 'visible' && atualizar()
     document.addEventListener('visibilitychange', aoVoltar)
-    return () => document.removeEventListener('visibilitychange', aoVoltar)
-  }, [carregarCadastros])
+    return () => {
+      vivo = false
+      document.removeEventListener('visibilitychange', aoVoltar)
+    }
+  }, [buscarCadastros])
 
   useEffect(() => {
-    carregarTx()
-  }, [carregarTx])
+    aplicarTx(buscarTx())
+  }, [aplicarTx, buscarTx])
 
   function abrirNovo() {
     carregarCadastros()
@@ -396,7 +406,7 @@ export default function FluxoClient() {
     }
   }, [f.parcelado, f.valor, f.parcelas, f.data])
 
-  const resultado = saldo(txs, rates)
+  const resultado = saldo(txs, doMes)
   const temFiltro = Boolean(fMes || fTipo)
 
   return (
@@ -465,13 +475,13 @@ export default function FluxoClient() {
       <div className="mb-5 grid gap-3 sm:grid-cols-3">
         <StatCard
           label="Entradas"
-          value={formatBRL(totalEntradas(txs, rates))}
+          value={formatBRL(totalEntradas(txs, doMes))}
           icon={ArrowUpRight}
           accent="success"
         />
         <StatCard
           label="Saídas"
-          value={formatBRL(totalSaidas(txs, rates))}
+          value={formatBRL(totalSaidas(txs, doMes))}
           icon={ArrowDownRight}
           accent="destructive"
         />
@@ -504,7 +514,7 @@ export default function FluxoClient() {
                 const soma = (t: 'entrada' | 'saida') =>
                   aConfirmar
                     .filter((p) => p.recorrencia.tipo === t)
-                    .reduce((s, p) => s + valorEmBRL(p.valor, p.recorrencia.moeda, rates), 0)
+                    .reduce((s, p) => s + valorEmBRL(p.valor, p.recorrencia.moeda, doMes(`${fMes}-01`)), 0)
                 return `Entradas ${formatBRL(soma('entrada'))} · Saídas ${formatBRL(soma('saida'))}`
               })()}
             </div>
@@ -629,7 +639,7 @@ export default function FluxoClient() {
                     </div>
                     {t.moeda && t.moeda !== 'BRL' && (
                       <div className="text-[10px] font-normal text-muted-foreground">
-                        ≈ {formatBRL(valorEmBRL(t.valor, t.moeda, rates))}
+                        ≈ {formatBRL(txEmBRL(t, doMes))}
                       </div>
                     )}
                   </td>
@@ -734,9 +744,9 @@ export default function FluxoClient() {
           {/* Preview da conversão pra real (moeda estrangeira) */}
           {f.moeda !== 'BRL' && Number(f.valor) > 0 && (
             <p className="rounded-md bg-muted/60 px-3 py-2 text-xs text-muted-foreground">
-              ≈ <strong className="text-foreground">{formatBRL(valorEmBRL(f.valor, f.moeda, rates))}</strong>{' '}
-              · cotação {aoVivo ? 'ao vivo' : 'estimada (sem conexão)'} {f.moeda}{' '}
-              {formatBRL(f.moeda === 'USD' ? rates.USD : rates.EUR)}
+              ≈ <strong className="text-foreground">{formatBRL(txEmBRL(f, doMes))}</strong>{' '}
+              · {rotulo(f.data)}: {f.moeda}{' '}
+              {formatBRL(f.moeda === 'USD' ? doMes(f.data).USD : doMes(f.data).EUR)}
             </p>
           )}
 

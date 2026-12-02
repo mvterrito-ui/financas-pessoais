@@ -6,7 +6,7 @@ import { ratesDoMes, type RatesPorMes } from '@/server/cambio.calc'
 import { mesAtualBR } from '@/server/patrimonio/patrimonio.calc'
 import { formatData, rotuloMes } from '@/lib/utils'
 
-// Reserva se nenhuma fonte responder (a tela não quebra).
+// Última reserva, se não houver nem a cotação de hoje nem fechamento de mês.
 const FALLBACK: Rates = { USD: 5.4, EUR: 5.9 }
 
 type Resposta = { hoje: (Rates & { data: string }) | null; meses: RatesPorMes }
@@ -25,9 +25,9 @@ function buscar() {
 }
 
 export type Cotacao = {
-  /** Cotação de hoje (ou a de reserva). */
+  /** Cotação de hoje; sem ela, o último fechamento mensal; sem os dois, a reserva fixa. */
   rates: Rates
-  /** true quando veio de uma fonte, não da reserva. */
+  /** true quando é a cotação de hoje. */
   aoVivo: boolean
   /** 'AAAA-MM-DD' da cotação de hoje. */
   data: string | null
@@ -49,11 +49,17 @@ export function useCotacao(): Cotacao {
     let vivo = true
     buscar().then((d) => {
       if (!vivo || !d) return
+      const meses = d.meses ?? {}
+      const ultimo = Object.keys(meses).sort().at(-1)
       setEstado({
-        rates: d.hoje ? { USD: d.hoje.USD, EUR: d.hoje.EUR } : FALLBACK,
+        rates: d.hoje
+          ? { USD: d.hoje.USD, EUR: d.hoje.EUR }
+          : ultimo
+            ? meses[ultimo]
+            : FALLBACK,
         aoVivo: !!d.hoje,
         data: d.hoje?.data ?? null,
-        meses: d.meses ?? {},
+        meses,
       })
     })
     return () => {
@@ -67,7 +73,11 @@ export function useCotacao(): Cotacao {
     (mes: string) => {
       const ym = mes.slice(0, 7)
       if (ym < mesAtualBR().slice(0, 7) && meses[ym]) return `fechamento de ${rotuloMes(ym)}`
-      return aoVivo && data ? `cotação de ${formatData(data)}` : 'cotação estimada, sem conexão'
+      if (aoVivo && data) return `cotação de ${formatData(data)}`
+      const ultimo = Object.keys(meses).sort().at(-1)
+      return ultimo
+        ? `sem cotação de hoje, usando o fechamento de ${rotuloMes(ultimo)}`
+        : 'cotação estimada, sem conexão'
     },
     [meses, aoVivo, data],
   )

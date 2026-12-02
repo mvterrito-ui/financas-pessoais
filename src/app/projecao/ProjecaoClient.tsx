@@ -1,7 +1,6 @@
 'use client'
 
-import { useCallback, useEffect, useMemo, useState } from 'react'
-import { useRouter } from 'next/navigation'
+import { useEffect, useMemo, useState } from 'react'
 import { Sparkles, TrendingUp, PiggyBank, Wallet, HandCoins, RotateCcw } from 'lucide-react'
 import { PageLayout } from '@/components/layout/PageLayout'
 import { useCotacao } from '@/lib/useRates'
@@ -18,6 +17,7 @@ import {
   type WealthSnapshot,
 } from '@/server/patrimonio/patrimonio.calc'
 import { anualParaMensal, projetar } from '@/server/patrimonio/projecao.calc'
+import { useApi } from '@/lib/useApi'
 
 const ANOS_MAX = 30
 const ANOS_PADRAO = 15
@@ -35,7 +35,6 @@ const pct = (n: number, casas = 2) =>
   })
 
 export default function ProjecaoClient() {
-  const router = useRouter()
   const [places, setPlaces] = useState<WealthPlace[]>([])
   const [snaps, setSnaps] = useState<WealthSnapshot[]>([])
   const { doMes } = useCotacao()
@@ -48,19 +47,7 @@ export default function ProjecaoClient() {
   const [taxaInput, setTaxaInput] = useState<string | null>(null) // % ao ano; null = CDI
   const [inicialInput, setInicialInput] = useState<string | null>(null) // null = patrimônio de hoje
 
-  const api = useCallback(
-    async (url: string) => {
-      const res = await fetch(url)
-      if (res.status === 401) {
-        router.push('/login')
-        throw new Error('Sessão expirada')
-      }
-      const body = await res.json().catch(() => null)
-      if (!res.ok) throw new Error(body?.error ?? 'Erro na requisição')
-      return body
-    },
-    [router],
-  )
+  const api = useApi()
 
   useEffect(() => {
     Promise.all([api('/api/place'), api('/api/snapshot')])

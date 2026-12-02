@@ -3,6 +3,8 @@
 // último mês preenchido antes dele. Ao remover, grava-se um mês "encerrado"
 // (valor zero): dali em diante a linha some, e os meses anteriores ficam.
 
+import { centavos } from '../../lib/utils'
+
 export type Posicao = {
   mes: string // 'AAAA-MM-01'
   aplicado: number | string
@@ -26,8 +28,6 @@ export type PosicaoNoMes = Resumo & {
   /** O registro usado é o de encerramento (a linha já tinha sido removida). */
   encerrado: boolean
 }
-
-const centavos = (n: number) => Math.round(n * 100) / 100
 
 function resumo(aplicado: number, atual: number): Resumo {
   aplicado = centavos(aplicado)

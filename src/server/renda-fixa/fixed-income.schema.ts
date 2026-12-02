@@ -14,8 +14,7 @@ export const fixedIncomeCreateSchema = z.object({
 
 export const fixedIncomeUpdateSchema = parcial(fixedIncomeCreateSchema)
 
-// Total aplicado e valor atual de um título num mês. O total do título
-// (valor_aplicado e valor_atual) é a posição do mês atual, recalculada a cada gravação.
+// Total aplicado e valor atual de um título num mês.
 export const fixedIncomeMesSchema = z.object({
   fixed_income_id: z.string().uuid(),
   mes: z.string().regex(/^\d{4}-\d{2}-01$/, 'Use AAAA-MM-01'),

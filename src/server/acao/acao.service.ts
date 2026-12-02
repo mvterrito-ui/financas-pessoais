@@ -1,4 +1,4 @@
-import type { AuthContext } from '@/server/auth/context'
+import { exigirTenant, type AuthContext } from '@/server/auth/context'
 // Ação tem o mesmo formato de posição do FII (ticker, quantidade, preço médio).
 import { fiiCreateSchema as acaoCreateSchema, fiiUpdateSchema as acaoUpdateSchema } from '@/server/fii/fii.schema'
 import { acaoRepo } from './acao.repo'
@@ -8,7 +8,7 @@ export const acaoService = {
 
   create: (ctx: AuthContext, input: unknown) => {
     const values = acaoCreateSchema.parse(input)
-    return acaoRepo.create(ctx.supabase, { ...values, tenant_id: ctx.tenantId })
+    return acaoRepo.create(ctx.supabase, { ...values, tenant_id: exigirTenant(ctx) })
   },
 
   update: (ctx: AuthContext, id: string, input: unknown) => {

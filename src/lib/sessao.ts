@@ -39,11 +39,12 @@ export function expiraEmMs(accessToken: string | null | undefined, maxHoras = SE
   return login === null ? null : login + maxHoras * 3600_000
 }
 
+/** Passou o limite desde o login? Sem como saber o login, não expira. */
 export function sessaoExpirada(
-  accessToken: string | null | undefined,
+  claims: { amr?: unknown } | null | undefined,
   agoraMs = Date.now(),
   maxHoras = SESSAO_MAX_HORAS,
 ): boolean {
-  const expira = expiraEmMs(accessToken, maxHoras)
-  return expira !== null && agoraMs >= expira
+  const login = loginEmMsDosClaims(claims)
+  return login !== null && agoraMs >= login + maxHoras * 3600_000
 }

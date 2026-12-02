@@ -114,11 +114,14 @@ export function resumo(grupos: Grupo[], itens: Item[], valores: Valores, ano: nu
 export type SomaPorMes = { item_id: string; mes: string; moeda: string; valor: number | string }
 
 /** Soma (item, mês) em real a partir de linhas agregadas por moeda. */
-export function somarEmReal(linhas: SomaPorMes[], emReal: (valor: number, moeda: string) => number): Valores {
+export function somarEmReal(
+  linhas: SomaPorMes[],
+  emReal: (valor: number, moeda: string, mes?: string) => number,
+): Valores {
   const out = new Map<string, number>()
   for (const l of linhas) {
     const k = chave(l.item_id, l.mes)
-    out.set(k, (out.get(k) ?? 0) + emReal(Number(l.valor), l.moeda))
+    out.set(k, (out.get(k) ?? 0) + emReal(Number(l.valor), l.moeda, l.mes))
   }
   return out
 }

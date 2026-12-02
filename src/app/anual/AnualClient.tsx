@@ -1,7 +1,6 @@
 'use client'
 
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { useRouter } from 'next/navigation'
 import {
   CalendarRange,
   CircleAlert,
@@ -47,12 +46,12 @@ import Link from 'next/link'
 import { cn } from '@/lib/utils'
 import { GraficosAnual } from './GraficosAnual'
 import { LancamentosCelula } from './LancamentosCelula'
+import { useApi } from '@/lib/useApi'
 
 const fmtPct = (p: number | null) =>
   p === null ? '' : `${p.toLocaleString('pt-BR', { maximumFractionDigits: 1 })}% da receita`
 
 export default function AnualClient() {
-  const router = useRouter()
   const ask = usePromptDialog()
   const anoAtual = Number(mesAtualBR().slice(0, 4))
   const [ano, setAno] = useState(anoAtual)
@@ -63,19 +62,7 @@ export default function AnualClient() {
   const [carregado, setCarregado] = useState(false)
   const [erro, setErro] = useState<string | null>(null)
 
-  const api = useCallback(
-    async (url: string, init?: RequestInit) => {
-      const res = await fetch(url, init)
-      if (res.status === 401) {
-        router.push('/login')
-        throw new Error('Sessão expirada')
-      }
-      const body = await res.json().catch(() => null)
-      if (!res.ok) throw new Error(body?.error ?? 'Erro na requisição')
-      return body
-    },
-    [router],
-  )
+  const api = useApi()
   const enviar = useCallback(
     (url: string, method: string, body?: unknown) =>
       api(url, {
@@ -124,7 +111,7 @@ export default function AnualClient() {
   }, [api, ano])
 
   // ---------------- realizado (lançamentos) e recorrências do ano
-  const { rates } = useCotacao()
+  const { rates, doMes } = useCotacao()
   const [modo, setModo] = useState<ModoGrade>('comparar')
   const [dadosAno, setDadosAno] = useState<{
     realizado: SomaPorMes[]
@@ -172,7 +159,11 @@ export default function AnualClient() {
     return m
   }, [lancs])
 
-  const emReal = useCallback((v: number, m: string) => valorEmBRL(v, m as Moeda, rates), [rates])
+  // Com o mês, pela cotação dele (fechamento nos meses passados).
+  const emReal = useCallback(
+    (v: number, m: string, mes?: string) => valorEmBRL(v, m as Moeda, mes ? doMes(mes) : rates),
+    [rates, doMes],
+  )
   const realizado = useMemo(() => somarEmReal(dadosAno.realizado, emReal), [dadosAno.realizado, emReal])
   const recorrente = useMemo(() => somarEmReal(dadosAno.previsto, emReal), [dadosAno.previsto, emReal])
   // Planejado: só o que foi digitado. As recorrências aparecem apenas como
@@ -197,9 +188,6 @@ export default function AnualClient() {
   // ---------------- valores (otimista: atualiza a tela antes do servidor)
   const gravarValores = useCallback(
     async (itemId: string, lista: { mes: string; valor: number | null }[]) => {
-      // Guarda o valor anterior SÓ das células deste envio: se falhar, desfaz
-      // só elas (antes voltava o mapa inteiro e apagava outros salvamentos).
-      const anteriores = lista.map(({ mes }) => [chave(itemId, mes), valores.get(chave(itemId, mes))] as const)
       setValores((atual) => {
         const novo = new Map(atual)
         for (const { mes, valor } of lista) {
@@ -211,18 +199,15 @@ export default function AnualClient() {
       try {
         await enviar('/api/anual/valor', 'POST', { item_id: itemId, valores: lista })
       } catch (e) {
-        setValores((atual) => {
-          const novo = new Map(atual)
-          for (const [k, v] of anteriores) {
-            if (v === undefined) novo.delete(k)
-            else novo.set(k, v)
-          }
-          return novo
-        })
         setErro((e as Error).message)
+        // Falhou: volta pro que está no banco. Restaurar uma cópia local podia
+        // desfazer um envio seguinte da mesma célula que deu certo.
+        api(`/api/anual/valor?ano=${ano}`)
+          .then((linhas) => setValores(indexar(linhas as ValorMes[])))
+          .catch(() => {})
       }
     },
-    [valores, enviar],
+    [enviar, api, ano],
   )
 
   const salvarCelula = (itemId: string, mes: string, txt: string) =>

@@ -1,4 +1,4 @@
-import type { AuthContext } from '@/server/auth/context'
+import { exigirTenant, type AuthContext } from '@/server/auth/context'
 import { fiiRepo } from './fii.repo'
 import { fiiCreateSchema, fiiUpdateSchema } from './fii.schema'
 
@@ -7,7 +7,7 @@ export const fiiService = {
 
   create: (ctx: AuthContext, input: unknown) => {
     const values = fiiCreateSchema.parse(input)
-    return fiiRepo.create(ctx.supabase, { ...values, tenant_id: ctx.tenantId })
+    return fiiRepo.create(ctx.supabase, { ...values, tenant_id: exigirTenant(ctx) })
   },
 
   update: (ctx: AuthContext, id: string, input: unknown) => {

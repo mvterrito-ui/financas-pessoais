@@ -10,13 +10,12 @@ import {
 } from './recorrencia.schema'
 import { aconteceEm, pausaQueCobre, previstosDoMes, type AjusteValor, type Pausa, type Recorrencia } from './recorrencia.calc'
 import { validarVinculos } from '@/server/anual/plano'
+import { mesAnterior } from '@/lib/utils'
 
 const tenant = exigirTenant
 
-const mesAnterior = (mes: string) => {
-  const [a, m] = mes.split('-').map(Number)
-  return m === 1 ? `${a - 1}-12-01` : `${a}-${String(m - 1).padStart(2, '0')}-01`
-}
+// 'AAAA-MM-DD' -> primeiro dia do mês anterior.
+const inicioMesAnterior = (mes: string) => `${mesAnterior(mes.slice(0, 7))}-01`
 
 export const recorrenciaService = {
   listar: (ctx: AuthContext) => recorrenciaDados.tudo(ctx.supabase),
@@ -62,7 +61,7 @@ export const recorrenciaService = {
         // Volta a valer a partir de `mes`: a pausa que cobre o mês termina no anterior.
         const p = pausaQueCobre(rec, pausas, a.mes)
         if (!p) throw new ErroHttp(400, 'Não está pausada nesse mês')
-        const fim = mesAnterior(a.mes)
+        const fim = inicioMesAnterior(a.mes)
         return fim < p.de.slice(0, 10)
           ? recorrenciaDados.removerPausa(sb, p.id)
           : recorrenciaDados.atualizarPausa(sb, p.id, { ate: fim })

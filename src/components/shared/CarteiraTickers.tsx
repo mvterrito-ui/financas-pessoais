@@ -1,9 +1,7 @@
 'use client'
 
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { useRouter } from 'next/navigation'
 import { Plus, Trash2, Wallet, TrendingUp, TrendingDown, Percent, type LucideIcon } from 'lucide-react'
-import { invalidarSincronizacao } from '@/lib/sincronizar'
 import { NovoAtivoDialog, type NovoAtivo, type TipoAtivo } from './NovoAtivoDialog'
 import { PageLayout } from '@/components/layout/PageLayout'
 import { StatCard } from '@/components/shared/StatCard'
@@ -23,6 +21,7 @@ import {
   type Fii,
   type Quotes,
 } from '@/server/fii/fii.calc'
+import { useApi } from '@/lib/useApi'
 
 export type CarteiraConfig = {
   /** Base da API: '/api/fii' ou '/api/acao' (cotação em `${api}/quote`). */
@@ -49,7 +48,6 @@ export type CarteiraConfig = {
  */
 export function CarteiraTickers({ config: c }: { config: CarteiraConfig }) {
   const Icon = c.icon
-  const router = useRouter()
   const { rates } = useCotacao()
   const emDolar = c.moeda === 'USD'
   const fmt = emDolar ? (v: number) => v.toLocaleString('pt-BR', { style: 'currency', currency: 'USD' }) : formatBRL
@@ -59,33 +57,26 @@ export function CarteiraTickers({ config: c }: { config: CarteiraConfig }) {
   const [quotes, setQuotes] = useState<Quotes>({})
   const [erro, setErro] = useState<string | null>(null)
 
-  const api = useCallback(
-    async (url: string, init?: RequestInit) => {
-      // Mexeu num investimento -> o Patrimônio sincroniza na próxima visita.
-      if (init?.method && init.method !== 'GET') invalidarSincronizacao()
-      const res = await fetch(url, init)
-      if (res.status === 401) {
-        router.push('/login')
-        throw new Error('Sessão expirada')
-      }
-      const body = await res.json().catch(() => null)
-      if (!res.ok) throw new Error(body?.error ?? 'Erro na requisição')
-      return body
-    },
-    [router],
-  )
+  const api = useApi({ investimento: true })
 
+  const buscar = useCallback(() => api(c.api) as Promise<Fii[]>, [api, c.api])
   const carregar = useCallback(async () => {
     try {
-      setItens(await api(c.api))
+      setItens(await buscar())
     } catch (e) {
       setErro((e as Error).message)
     }
-  }, [api, c.api])
+  }, [buscar])
 
   useEffect(() => {
-    carregar()
-  }, [carregar])
+    let vivo = true
+    buscar()
+      .then((i) => vivo && setItens(i))
+      .catch((e) => vivo && setErro((e as Error).message))
+    return () => {
+      vivo = false
+    }
+  }, [buscar])
 
   // Busca cotação ao vivo sempre que a lista de tickers muda.
   const tickers = useMemo(() => itens.map((f) => f.ticker).join(','), [itens])

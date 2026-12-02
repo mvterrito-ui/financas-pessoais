@@ -2,7 +2,6 @@
 
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
 import Link from 'next/link'
-import { useRouter } from 'next/navigation'
 import {
   Globe,
   LayoutDashboard,
@@ -33,7 +32,7 @@ import {
   saldo,
   totalEntradas,
   totalSaidas,
-  valorEmBRL,
+  txEmBRL,
   type Transaction,
 } from '@/server/fluxo/fluxo.calc'
 import {
@@ -44,12 +43,17 @@ import {
   type WealthSnapshot,
 } from '@/server/patrimonio/patrimonio.calc'
 import { totais as fiiTotais, type Fii, type Quotes } from '@/server/fii/fii.calc'
-import { totais as rfTotais, type FixedIncome } from '@/server/renda-fixa/renda-fixa.calc'
+import {
+  totalRendaFixa,
+  type FixedIncome,
+  type FixedIncomeMes,
+} from '@/server/renda-fixa/renda-fixa.calc'
 import { totalCripto, type CryptoMes } from '@/server/cripto/cripto.calc'
 import { pagoEstimado, type Consorcio, type Reajuste } from '@/server/consorcio/consorcio.calc'
 import { metaFora, pctDaReceita, textoMeta, type Grupo, type Item } from '@/server/anual/anual.calc'
 import { sincronizarPatrimonio } from '@/lib/sincronizar'
 import { useCotacao } from '@/lib/useRates'
+import { useApi } from '@/lib/useApi'
 
 // Grade de patrimônio + investimentos. Com muitos cards, duas linhas até a tela
 // ter largura pra todos lado a lado (senão o valor quebra no meio). Quando a
@@ -81,9 +85,8 @@ function LP({ valor, rotulo = 'L/P', fmt = formatBRL }: { valor: number; rotulo?
 const usd = (n: number) => n.toLocaleString('pt-BR', { style: 'currency', currency: 'USD' })
 
 export default function DashboardClient() {
-  const router = useRouter()
   const [mes, setMes] = useState(hojeISO().slice(0, 7))
-  const { rates, doMes } = useCotacao()
+  const { rates, doMes, rotulo } = useCotacao()
 
   const [txs, setTxs] = useState<Transaction[]>([])
   const [places, setPlaces] = useState<WealthPlace[]>([])
@@ -95,26 +98,13 @@ export default function DashboardClient() {
   const [exterior, setExterior] = useState<Fii[]>([])
   const [exteriorQuotes, setExteriorQuotes] = useState<Quotes>({})
   const [rendaFixa, setRendaFixa] = useState<FixedIncome[]>([])
+  const [rfMeses, setRfMeses] = useState<FixedIncomeMes[]>([])
   const [cryptos, setCryptos] = useState<CryptoMes[]>([])
   const [consorcios, setConsorcios] = useState<Consorcio[]>([])
   const [reajustes, setReajustes] = useState<Reajuste[]>([])
   const [plano, setPlano] = useState<{ grupos: Grupo[]; itens: Item[] }>({ grupos: [], itens: [] })
 
-  const api = useCallback(
-    async (url: string) => {
-      const res = await fetch(url)
-      if (res.status === 401) {
-        router.push('/login')
-        throw new Error('Sessão expirada')
-      }
-      const body = await res.json().catch(() => null)
-      // Erro NUNCA vira dado: antes um 500 ({ error }) ia pro estado e o
-      // .map() quebrava a página inteira.
-      if (!res.ok) throw new Error(body?.error ?? 'Erro na requisição')
-      return body
-    },
-    [router],
-  )
+  const api = useApi()
   const [erro, setErro] = useState<string | null>(null)
   const falhou = useCallback((e: unknown) => setErro((e as Error).message), [])
 
@@ -128,17 +118,19 @@ export default function DashboardClient() {
       api('/api/crypto'),
       api('/api/anual/estrutura'),
       api('/api/fixed-income'),
+      api('/api/fixed-income/mes'),
       api('/api/acao'),
       api('/api/exterior'),
       api('/api/consorcio'),
       api('/api/consorcio/reajuste'),
-    ]).then(([p, s, f, c, b, rf, ac, ex, cs, rj]) => {
+    ]).then(([p, s, f, c, b, rf, rfm, ac, ex, cs, rj]) => {
       setPlaces(p)
       setSnaps(s)
       setFiis(f)
       setCryptos(c)
       setPlano(b)
       setRendaFixa(rf)
+      setRfMeses(rfm)
       setAcoes(ac)
       setExterior(ex)
       setConsorcios(cs)
@@ -195,9 +187,10 @@ export default function DashboardClient() {
   }, [mes, api, falhou])
 
   // ---- Cálculos ----
-  const entradas = totalEntradas(txs, rates)
-  const saidas = totalSaidas(txs, rates)
-  const saldoMes = saldo(txs, rates)
+  // Lançamentos pela cotação do mês deles; investimentos pela de hoje.
+  const entradas = totalEntradas(txs, doMes)
+  const saidas = totalSaidas(txs, doMes)
+  const saldoMes = saldo(txs, doMes)
 
   const moedaDoLugar = useMemo(
     () => Object.fromEntries(places.map((p) => [p.id, p.moeda])) as Record<string, Moeda>,
@@ -215,8 +208,11 @@ export default function DashboardClient() {
   const fii = fiiTotais(fiis, fiiQuotes)
   const acao = fiiTotais(acoes, acaoQuotes)
   const ext = fiiTotais(exterior, exteriorQuotes) // em US$
-  const rf = rfTotais(rendaFixa)
-  // Cripto: posição de cada corretora no mês de hoje (US$).
+  // Renda fixa e cripto: posição no mês de hoje, pelos lançamentos mensais.
+  const rf = useMemo(
+    () => totalRendaFixa(rendaFixa, rfMeses, hojeISO().slice(0, 7)),
+    [rendaFixa, rfMeses],
+  )
   const cy = useMemo(() => totalCripto(cryptos, hojeISO().slice(0, 7)), [cryptos])
   const consAtivos = consorcios.filter((c) => c.status !== 'encerrado')
   const consPago = consAtivos.reduce((t, c) => t + pagoEstimado(c, reajustes), 0)
@@ -266,7 +262,7 @@ export default function DashboardClient() {
     .map((g) => {
       const valor = txs
         .filter((t) => t.item_id && grupoDoItem.get(t.item_id) === g.id)
-        .reduce((s, t) => s + valorEmBRL(t.valor, t.moeda, rates), 0)
+        .reduce((s, t) => s + txEmBRL(t, doMes), 0)
       const pct = pctDaReceita(valor, entradas)
       const meta = g.meta_pct == null ? null : Number(g.meta_pct)
       return { g, valor, pct, meta, fora: metaFora(g.tipo, pct, meta) }
@@ -319,7 +315,7 @@ export default function DashboardClient() {
         </div>
         <span className="ml-auto self-center text-xs text-muted-foreground">
           <ArrowLeftRight className="mr-1 inline h-3 w-3" />
-          USD {formatBRL(rates.USD)} · EUR {formatBRL(rates.EUR)}
+          USD {formatBRL(doMes(mes).USD)} · EUR {formatBRL(doMes(mes).EUR)} ({rotulo(mes)})
         </span>
       </div>
 

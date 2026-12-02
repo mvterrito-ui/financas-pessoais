@@ -1,7 +1,6 @@
 'use client'
 
 import { useCallback, useEffect, useState } from 'react'
-import { useRouter } from 'next/navigation'
 import {
   Landmark,
   Plus,
@@ -12,7 +11,6 @@ import {
   Percent,
   Pencil,
 } from 'lucide-react'
-import { invalidarSincronizacao } from '@/lib/sincronizar'
 import { PageLayout } from '@/components/layout/PageLayout'
 import { StatCard } from '@/components/shared/StatCard'
 import { EmptyState } from '@/components/shared/EmptyState'
@@ -28,60 +26,62 @@ import { usePromptDialog } from '@/components/ui/prompt'
 import { formatData, rotuloMes } from '@/lib/utils'
 import { formatBRL } from '@/server/fluxo/fluxo.calc'
 import { mesAtualBR } from '@/server/patrimonio/patrimonio.calc'
-import type { FixedIncome } from '@/server/renda-fixa/renda-fixa.calc'
+import type { FixedIncome, FixedIncomeMes } from '@/server/renda-fixa/renda-fixa.calc'
 import {
   encerramento,
   primeiroDia,
   somaPosicoes,
   visivelNoMes,
-  type Posicao,
 } from '@/server/investimentos/mensal.calc'
+import { useApi } from '@/lib/useApi'
 
-type FixedIncomeMes = Posicao & { id: string; fixed_income_id: string }
+type MesRF = FixedIncomeMes & { id: string }
 
 const dataValida = (v?: string) => (/^\d{4}-\d{2}-\d{2}$/.test(v ?? '') ? v : null)
 
 export default function RendaFixaClient() {
-  const router = useRouter()
   const ask = usePromptDialog()
   const [itens, setItens] = useState<FixedIncome[]>([])
-  const [movs, setMovs] = useState<FixedIncomeMes[]>([])
+  const [movs, setMovs] = useState<MesRF[]>([])
   const [mes, setMes] = useState(mesAtualBR().slice(0, 7))
   const [historico, setHistorico] = useState<FixedIncome | null>(null)
   const [erro, setErro] = useState<string | null>(null)
 
-  const api = useCallback(
-    async (url: string, init?: RequestInit) => {
-      // Mexeu num investimento -> o Patrimônio sincroniza na próxima visita.
-      if (init?.method && init.method !== 'GET') invalidarSincronizacao()
-      const res = await fetch(url, init)
-      if (res.status === 401) {
-        router.push('/login')
-        throw new Error('Sessão expirada')
-      }
-      const body = await res.json().catch(() => null)
-      if (!res.ok) throw new Error(body?.error ?? 'Erro na requisição')
-      return body
-    },
-    [router],
-  )
+  const api = useApi({ investimento: true })
 
-  const carregar = useCallback(async () => {
+  const buscar = useCallback(
+    () =>
+      Promise.all([
+        api('/api/fixed-income?todos=1') as Promise<FixedIncome[]>,
+        api('/api/fixed-income/mes') as Promise<MesRF[]>,
+      ]),
+    [api],
+  )
+  const aplicar = ([i, m]: [FixedIncome[], MesRF[]]) => {
+    setItens(i)
+    setMovs(m)
+  }
+  const carregar = async () => {
     try {
-      const [i, m] = await Promise.all([
-        api('/api/fixed-income?todos=1'),
-        api('/api/fixed-income/mes'),
-      ])
-      setItens(i)
-      setMovs(m)
+      aplicar(await buscar())
     } catch (e) {
       setErro((e as Error).message)
     }
-  }, [api])
+  }
 
   useEffect(() => {
-    carregar()
-  }, [carregar])
+    let vivo = true
+    buscar()
+      .then(([i, m]) => {
+        if (!vivo) return
+        setItens(i)
+        setMovs(m)
+      })
+      .catch((e) => vivo && setErro((e as Error).message))
+    return () => {
+      vivo = false
+    }
+  }, [buscar])
 
   const movsDe = (id: string) => movs.filter((m) => m.fixed_income_id === id)
   // Removido com mês de encerramento: aparece só nos meses anteriores a ele.

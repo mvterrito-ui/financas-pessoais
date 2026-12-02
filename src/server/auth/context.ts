@@ -1,15 +1,17 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { createSupabaseServerClient } from '@/lib/supabase/server'
 import { ErroHttp } from '@/server/erro'
+import { sessaoExpirada } from '@/lib/sessao'
 
 // O "quem está logado" que toda rota de API usa.
 // Devolve o supabase já com a sessão (pro RLS isolar por tenant),
-// mais o userId, o tenantId e o papel. Se não tem login -> null (vira 401).
+// mais o userId e o tenantId. Sem login (ou passado o limite de 12h desde o
+// login) -> null (vira 401). O limite também é aplicado no proxy; repetir aqui
+// garante a regra mesmo se o proxy não rodar.
 export type AuthContext = {
   supabase: SupabaseClient
   userId: string
   tenantId: string | null
-  role: 'manager' | 'member'
 }
 
 export async function getAuthContext(): Promise<AuthContext | null> {
@@ -19,11 +21,11 @@ export async function getAuthContext(): Promise<AuthContext | null> {
   // servidor de Auth que o getUser() faz em toda chamada.
   const { data } = await supabase.auth.getClaims()
   const userId = data?.claims?.sub
-  if (!userId) return null
+  if (!userId || sessaoExpirada(data.claims)) return null
 
   const { data: profile } = await supabase
     .from('profile')
-    .select('tenant_id, role')
+    .select('tenant_id')
     .eq('id', userId)
     .single()
   if (!profile) return null
@@ -32,7 +34,6 @@ export async function getAuthContext(): Promise<AuthContext | null> {
     supabase,
     userId,
     tenantId: profile.tenant_id,
-    role: profile.role,
   }
 }
 

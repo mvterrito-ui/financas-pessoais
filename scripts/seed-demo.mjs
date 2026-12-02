@@ -331,8 +331,7 @@ ok((await supabase.from('fii').insert([
   { tenant_id, ticker: 'KNCR11', quantidade: 30, preco_medio: 101.0 },
   { tenant_id, ticker: 'HGLG11', quantidade: 10, preco_medio: 158.0 },
 ])).error, 'inserir fii')
-// Renda fixa mês a mês: total aplicado e valor atual de cada título. O total
-// do título (valor_aplicado / valor_atual) é a posição do último mês.
+// Renda fixa mês a mês: total aplicado e valor atual de cada título.
 const titulos = await inserir('fixed_income', [
   { tenant_id, nome: 'Tesouro Selic 2029', instituicao: 'BTG', tipo: 'Tesouro', vencimento: '2029-03-01' },
   { tenant_id, nome: 'CDB 110% CDI', instituicao: 'Banco Inter', tipo: 'CDB', vencimento: '2027-06-01' },
@@ -361,10 +360,6 @@ for (const [nome, inicio, inicial, mensal, taxa] of planoRF) {
       aplicado: Math.round(aplicado * 100) / 100, atual: Math.round(saldo * 100) / 100,
     })
   })
-  ok((await supabase.from('fixed_income').update({
-    valor_aplicado: Math.round(aplicado * 100) / 100,
-    valor_atual: Math.round(saldo * 100) / 100,
-  }).eq('id', id)).error, 'total da renda fixa')
 }
 ok((await supabase.from('fixed_income_mes').insert(mesesRF)).error, 'inserir fixed_income_mes')
 

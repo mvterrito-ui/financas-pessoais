@@ -26,6 +26,14 @@ export type Transaction = {
 // Cotações ao vivo em relação ao real (BRL sempre = 1).
 export type Rates = { USD: number; EUR: number }
 
+/** Uma cotação fixa, ou a cotação do mês de cada data ('AAAA-MM-DD'). */
+export type Cotacoes = Rates | ((data: string) => Rates)
+
+/** Lançamento em real, pela cotação do mês da data dele. */
+export function txEmBRL(t: Pick<Transaction, 'valor' | 'moeda' | 'data'>, rates?: Cotacoes): number {
+  return valorEmBRL(t.valor, t.moeda, typeof rates === 'function' ? rates(t.data) : rates)
+}
+
 // Valor de um lançamento JÁ em real. Sem rates (ou moeda BRL) = valor cru.
 // Com rates e moeda estrangeira = convertido pela cotação ao vivo.
 export function valorEmBRL(
@@ -41,19 +49,15 @@ export function valorEmBRL(
 }
 
 
-export function totalEntradas(txs: Transaction[], rates?: Rates): number {
-  return txs
-    .filter((t) => t.tipo === 'entrada')
-    .reduce((soma, t) => soma + valorEmBRL(t.valor, t.moeda, rates), 0)
+export function totalEntradas(txs: Transaction[], rates?: Cotacoes): number {
+  return txs.filter((t) => t.tipo === 'entrada').reduce((soma, t) => soma + txEmBRL(t, rates), 0)
 }
 
-export function totalSaidas(txs: Transaction[], rates?: Rates): number {
-  return txs
-    .filter((t) => t.tipo === 'saida')
-    .reduce((soma, t) => soma + valorEmBRL(t.valor, t.moeda, rates), 0)
+export function totalSaidas(txs: Transaction[], rates?: Cotacoes): number {
+  return txs.filter((t) => t.tipo === 'saida').reduce((soma, t) => soma + txEmBRL(t, rates), 0)
 }
 
-export function saldo(txs: Transaction[], rates?: Rates): number {
+export function saldo(txs: Transaction[], rates?: Cotacoes): number {
   return totalEntradas(txs, rates) - totalSaidas(txs, rates)
 }
 
@@ -71,18 +75,18 @@ export function porCategoria(
   txs: Transaction[],
   categories: { id: string; name: string }[],
   tipo: 'entrada' | 'saida',
-  rates?: Rates,
+  rates?: Cotacoes,
   chave: (t: Transaction) => string | null = (t) => t.item_id ?? null,
   rotuloVazio = 'Sem categoria',
 ): CategoriaResumo[] {
   const doTipo = txs.filter((t) => t.tipo === tipo)
-  const total = doTipo.reduce((s, t) => s + valorEmBRL(t.valor, t.moeda, rates), 0)
+  const total = doTipo.reduce((s, t) => s + txEmBRL(t, rates), 0)
   const nome = new Map(categories.map((c) => [c.id, c.name]))
 
   const porId = new Map<string | null, number>()
   for (const t of doTipo) {
     const k = chave(t)
-    porId.set(k, (porId.get(k) ?? 0) + valorEmBRL(t.valor, t.moeda, rates))
+    porId.set(k, (porId.get(k) ?? 0) + txEmBRL(t, rates))
   }
 
   return [...porId.entries()]

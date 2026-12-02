@@ -1,7 +1,6 @@
 'use client'
 
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
-import { useRouter } from 'next/navigation'
 import { ArrowDownRight, ArrowUpRight, BarChart3, ChevronLeft, ChevronRight, PiggyBank, Scale, X } from 'lucide-react'
 import { PageLayout } from '@/components/layout/PageLayout'
 import { nomeCategoria, type Plano } from '@/components/shared/CategoriaSelect'
@@ -14,6 +13,7 @@ import { useCotacao } from '@/lib/useRates'
 import { formatBRL, porCategoria, valorEmBRL, type Moeda, type Transaction } from '@/server/fluxo/fluxo.calc'
 import { OUTROS, SEM_GRUPO, porMes, saidasPorGrupoMes, topoDoEixo } from '@/server/fluxo/relatorio.calc'
 import { MESES_CURTOS } from '../anual/tipos'
+import { useApi } from '@/lib/useApi'
 
 const MESES_LONGOS = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro']
 // Cores das séries em globals.css (validadas nos dois temas). Entradas = 1, saídas = 2.
@@ -152,8 +152,7 @@ function Ranking({
 // ---------------------------------------------------------------- tela
 
 export default function RelatoriosClient() {
-  const router = useRouter()
-  const { rates } = useCotacao()
+  const { rates, doMes } = useCotacao()
   const [ano, setAno] = useState(() => new Date().getFullYear())
   const [mesSel, setMesSel] = useState<number | null>(null)
   const [txs, setTxs] = useState<Transaction[]>([])
@@ -161,19 +160,7 @@ export default function RelatoriosClient() {
   const [carregado, setCarregado] = useState(false)
   const [erro, setErro] = useState<string | null>(null)
 
-  const api = useCallback(
-    async (url: string) => {
-      const res = await fetch(url)
-      if (res.status === 401) {
-        router.push('/login')
-        throw new Error('Sessão expirada')
-      }
-      const body = await res.json().catch(() => null)
-      if (!res.ok) throw new Error(body?.error ?? 'Erro na requisição')
-      return body
-    },
-    [router],
-  )
+  const api = useApi()
 
   useEffect(() => {
     let vivo = true
@@ -203,8 +190,10 @@ export default function RelatoriosClient() {
   const alternarMes = (i: number) => setMesSel((m) => (m === i ? null : i))
 
   const emReal = useCallback(
-    (v: number | string, m?: string | null) => valorEmBRL(v, (m ?? 'BRL') as Moeda, rates),
-    [rates],
+    // Com a data, pela cotação do mês do lançamento (fechamento nos meses passados).
+    (v: number | string, m?: string | null, data?: string) =>
+      valorEmBRL(v, (m ?? 'BRL') as Moeda, data ? doMes(data) : rates),
+    [rates, doMes],
   )
 
   // ---- ano inteiro (gráficos mês a mês)
@@ -228,8 +217,8 @@ export default function RelatoriosClient() {
     () => (mesSel === null ? txs : txs.filter((t) => Number(t.data.slice(5, 7)) - 1 === mesSel)),
     [txs, mesSel],
   )
-  const entradas = doPeriodo.filter((t) => t.tipo === 'entrada').reduce((s, t) => s + emReal(t.valor, t.moeda), 0)
-  const saidas = doPeriodo.filter((t) => t.tipo === 'saida').reduce((s, t) => s + emReal(t.valor, t.moeda), 0)
+  const entradas = doPeriodo.filter((t) => t.tipo === 'entrada').reduce((s, t) => s + emReal(t.valor, t.moeda, t.data), 0)
+  const saidas = doPeriodo.filter((t) => t.tipo === 'saida').reduce((s, t) => s + emReal(t.valor, t.moeda, t.data), 0)
   const resultado = entradas - saidas
   const poupanca = entradas > 0 ? (resultado / entradas) * 100 : null
 
@@ -242,7 +231,7 @@ export default function RelatoriosClient() {
     for (const t of doPeriodo) {
       if (t.tipo !== 'saida') continue
       const g = (t.item_id && grupoDoItem.get(t.item_id)) || SEM_GRUPO
-      total.set(g, (total.get(g) ?? 0) + emReal(t.valor, t.moeda))
+      total.set(g, (total.get(g) ?? 0) + emReal(t.valor, t.moeda, t.data))
     }
     return [...total.entries()]
       .map(([id, valor]) => ({
@@ -256,23 +245,23 @@ export default function RelatoriosClient() {
   }, [doPeriodo, grupoDoItem, emReal, nomeGrupo, saidas, corDoGrupo])
   const topCategorias = useMemo(
     () =>
-      porCategoria(doPeriodo, nomesCategorias, 'saida', rates)
+      porCategoria(doPeriodo, nomesCategorias, 'saida', doMes)
         .slice(0, 8)
         .map((c) => ({ id: c.id ?? 'sem', nome: c.name, valor: c.total, pct: c.pct, cor: 'var(--serie-2)' })),
-    [doPeriodo, nomesCategorias, rates],
+    [doPeriodo, nomesCategorias, doMes],
   )
   const fontesEntrada = useMemo(
     () =>
-      porCategoria(doPeriodo, nomesCategorias, 'entrada', rates)
+      porCategoria(doPeriodo, nomesCategorias, 'entrada', doMes)
         .slice(0, 6)
         .map((c) => ({ id: c.id ?? 'sem', nome: c.name, valor: c.total, pct: c.pct, cor: 'var(--serie-1)' })),
-    [doPeriodo, nomesCategorias, rates],
+    [doPeriodo, nomesCategorias, doMes],
   )
   const maioresSaidas = useMemo(
     () =>
       doPeriodo
         .filter((t) => t.tipo === 'saida' && !t.recorrencia_id)
-        .map((t) => ({ t, valor: emReal(t.valor, t.moeda) }))
+        .map((t) => ({ t, valor: emReal(t.valor, t.moeda, t.data) }))
         .sort((a, b) => b.valor - a.valor)
         .slice(0, 8),
     [doPeriodo, emReal],

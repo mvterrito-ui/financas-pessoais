@@ -1,7 +1,6 @@
 'use client'
 
 import { useCallback, useEffect, useState } from 'react'
-import { useRouter } from 'next/navigation'
 import {
   Car,
   CalendarClock,
@@ -30,7 +29,6 @@ import { Label } from '@/components/ui/label'
 import { NumberCommit } from '@/components/ui/number-field'
 import { Modal } from '@/components/ui/modal'
 import { usePromptDialog } from '@/components/ui/prompt'
-import { invalidarSincronizacao } from '@/lib/sincronizar'
 import { cn } from '@/lib/utils'
 import { formatBRL } from '@/server/fluxo/fluxo.calc'
 import {
@@ -49,6 +47,7 @@ import {
   type StatusConsorcio,
   type TipoConsorcio,
 } from '@/server/consorcio/consorcio.calc'
+import { useApi } from '@/lib/useApi'
 
 const TIPOS: Record<TipoConsorcio, { label: string; icon: LucideIcon }> = {
   imovel: { label: 'Imóvel', icon: House },
@@ -65,7 +64,6 @@ const opcoes = <T extends string>(r: Record<T, { label: string }>) =>
   (Object.keys(r) as T[]).map((k) => ({ value: k, label: r[k].label }))
 
 export default function ConsorcioClient() {
-  const router = useRouter()
   const ask = usePromptDialog()
   const [lista, setLista] = useState<Consorcio[]>([])
   const [reajustes, setReajustes] = useState<Reajuste[]>([])
@@ -73,21 +71,7 @@ export default function ConsorcioClient() {
   const [erro, setErro] = useState<string | null>(null)
   const [saldoDe, setSaldoDe] = useState<Consorcio | null>(null)
 
-  const api = useCallback(
-    async (url: string, init?: RequestInit) => {
-      // Mexeu num consórcio -> o Patrimônio (valor pago) sincroniza na próxima visita.
-      if (init?.method && init.method !== 'GET') invalidarSincronizacao()
-      const res = await fetch(url, init)
-      if (res.status === 401) {
-        router.push('/login')
-        throw new Error('Sessão expirada')
-      }
-      const body = await res.json().catch(() => null)
-      if (!res.ok) throw new Error(body?.error ?? 'Erro na requisição')
-      return body
-    },
-    [router],
-  )
+  const api = useApi({ investimento: true })
 
   const buscar = useCallback(
     () =>

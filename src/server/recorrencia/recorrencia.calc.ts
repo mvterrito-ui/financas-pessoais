@@ -1,5 +1,7 @@
 // Regras das recorrências (receitas/despesas fixas). Funções puras.
 
+import { proximoMes } from '../../lib/utils'
+
 export type Recorrencia = {
   id: string
   tipo: 'entrada' | 'saida'
@@ -20,11 +22,6 @@ export type Confirmacao = { recorrencia_id: string | null; competencia: string |
 export type Status = 'ativa' | 'pausada' | 'finalizada' | 'futura'
 
 const ym = (d: string) => d.slice(0, 7)
-
-export function proximoMes(m: string): string {
-  const [a, mm] = m.split('-').map(Number)
-  return mm === 12 ? `${a + 1}-01` : `${a}-${String(mm + 1).padStart(2, '0')}`
-}
 
 const ultimoDia = (m: string) => {
   const [a, mm] = m.split('-').map(Number)

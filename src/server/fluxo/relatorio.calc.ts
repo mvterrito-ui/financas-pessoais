@@ -7,7 +7,8 @@ export type Lanc = {
   data: string // AAAA-MM-DD
   item_id?: string | null
 }
-export type EmReal = (valor: number | string, moeda?: string | null) => number
+/** Converte pra real; com a data, pela cotação do mês dela. */
+export type EmReal = (valor: number | string, moeda?: string | null, data?: string) => number
 
 const mesDe = (data: string) => Number(data.slice(5, 7)) - 1
 
@@ -17,7 +18,7 @@ export function porMes(txs: Lanc[], emReal: EmReal) {
   for (const t of txs) {
     const m = meses[mesDe(t.data)]
     if (!m) continue
-    const v = emReal(t.valor, t.moeda)
+    const v = emReal(t.valor, t.moeda, t.data)
     if (t.tipo === 'entrada') m.entradas += v
     else m.saidas += v
   }

@@ -1,7 +1,6 @@
 'use client'
 
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react'
-import { useRouter } from 'next/navigation'
 import {
   ArrowDownRight,
   ArrowUpRight,
@@ -48,6 +47,7 @@ import {
   type Recorrencia,
   type Status,
 } from '@/server/recorrencia/recorrencia.calc'
+import { useApi } from '@/lib/useApi'
 
 const STATUS: Record<Status, { label: string; selo: string }> = {
   ativa: { label: 'Ativa', selo: 'bg-emerald-50 text-emerald-700 ring-emerald-600/20' },
@@ -75,7 +75,6 @@ type Form = {
 }
 
 export default function RecorrenciasClient() {
-  const router = useRouter()
   const ask = usePromptDialog()
   const { rates } = useCotacao()
   const mesAtual = mesAtualBR() // AAAA-MM-01
@@ -92,19 +91,7 @@ export default function RecorrenciasClient() {
   const [editId, setEditId] = useState<string | null>(null)
   const [salvando, setSalvando] = useState(false)
 
-  const api = useCallback(
-    async (url: string, init?: RequestInit) => {
-      const res = await fetch(url, init)
-      if (res.status === 401) {
-        router.push('/login')
-        throw new Error('Sessão expirada')
-      }
-      const body = await res.json().catch(() => null)
-      if (!res.ok) throw new Error(body?.error ?? 'Erro na requisição')
-      return body
-    },
-    [router],
-  )
+  const api = useApi()
   const enviar = (url: string, method: string, body?: unknown) =>
     api(url, { method, headers: { 'Content-Type': 'application/json' }, body: body === undefined ? undefined : JSON.stringify(body) })
 

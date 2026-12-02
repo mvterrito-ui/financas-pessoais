@@ -1,7 +1,6 @@
 'use client'
 
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { useRouter } from 'next/navigation'
 import {
   Bitcoin,
   Plus,
@@ -14,7 +13,6 @@ import {
   ChevronRight,
   Pencil,
 } from 'lucide-react'
-import { invalidarSincronizacao } from '@/lib/sincronizar'
 import { useCotacao } from '@/lib/useRates'
 import { PageLayout } from '@/components/layout/PageLayout'
 import { StatCard } from '@/components/shared/StatCard'
@@ -46,15 +44,15 @@ import {
   primeiroDia,
   visivelNoMes,
 } from '@/server/investimentos/mensal.calc'
+import { useApi } from '@/lib/useApi'
 
 const fmtUSD = (v: number) => v.toLocaleString('pt-BR', { style: 'currency', currency: 'USD' })
 
 export default function CriptoClient() {
-  const router = useRouter()
   const ask = usePromptDialog()
   const [movs, setMovs] = useState<CryptoMes[]>([])
   const [mes, setMes] = useState(mesAtualBR().slice(0, 7))
-  const usd = useCotacao().rates.USD
+  const cotacao = useCotacao()
   const [erro, setErro] = useState<string | null>(null)
   const [historico, setHistorico] = useState<string | null>(null) // corretora
 
@@ -62,33 +60,26 @@ export default function CriptoClient() {
   const [detalhe, setDetalhe] = useState<string | null>(null)
   const [detItens, setDetItens] = useState<CryptoItem[]>([])
 
-  const api = useCallback(
-    async (url: string, init?: RequestInit) => {
-      // Mexeu num investimento -> o Patrimônio sincroniza na próxima visita.
-      if (init?.method && init.method !== 'GET') invalidarSincronizacao()
-      const res = await fetch(url, init)
-      if (res.status === 401) {
-        router.push('/login')
-        throw new Error('Sessão expirada')
-      }
-      const body = await res.json().catch(() => null)
-      if (!res.ok) throw new Error(body?.error ?? 'Erro na requisição')
-      return body
-    },
-    [router],
-  )
+  const api = useApi({ investimento: true })
 
+  const buscar = useCallback(() => api('/api/crypto') as Promise<CryptoMes[]>, [api])
   const carregar = useCallback(async () => {
     try {
-      setMovs(await api('/api/crypto'))
+      setMovs(await buscar())
     } catch (e) {
       setErro((e as Error).message)
     }
-  }, [api])
+  }, [buscar])
 
   useEffect(() => {
-    carregar()
-  }, [carregar])
+    let vivo = true
+    buscar()
+      .then((m) => vivo && setMovs(m))
+      .catch((e) => vivo && setErro((e as Error).message))
+    return () => {
+      vivo = false
+    }
+  }, [buscar])
 
   const nomes = useMemo(() => corretoras(movs), [movs])
   const movsDe = useCallback(
@@ -97,6 +88,8 @@ export default function CriptoClient() {
   )
   // Removida: aparece só nos meses anteriores ao encerramento.
   const visiveis = nomes.filter((n) => visivelNoMes(movsDe(n), mes))
+  // Cotação do mês escolhido (fechamento, se já passou).
+  const usd = cotacao.doMes(mes).USD
   const t = totalCripto(movs, mes)
 
   async function salvarMes(exchange: string, mesAlvo: string, campos: CamposMes) {
@@ -266,7 +259,7 @@ export default function CriptoClient() {
         </div>
         <span className="ml-auto self-center text-xs text-muted-foreground">
           <ArrowLeftRight className="mr-1 inline h-3 w-3" />
-          USD {formatBRL(usd)}
+          USD {formatBRL(usd)} ({cotacao.rotulo(mes)})
         </span>
       </div>
 

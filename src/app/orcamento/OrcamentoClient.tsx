@@ -2,7 +2,6 @@
 
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import Link from 'next/link'
-import { useRouter } from 'next/navigation'
 import { CircleAlert, Pencil, Percent, PieChart, Plus, Receipt, Trash2, Wallet } from 'lucide-react'
 import { PageLayout } from '@/components/layout/PageLayout'
 import { StatCard } from '@/components/shared/StatCard'
@@ -17,32 +16,20 @@ import { cn, fimDoMes, hojeISO, rotuloMes } from '@/lib/utils'
 import { useCotacao } from '@/lib/useRates'
 import { formatBRL, valorEmBRL, type Moeda, type Transaction } from '@/server/fluxo/fluxo.calc'
 import { alocar, somaPercentual, usoPorFatia, type BudgetBucket } from '@/server/orcamento/orcamento.calc'
+import { useApi } from '@/lib/useApi'
 
 const fmtPct = (n: number) => `${n.toLocaleString('pt-BR', { maximumFractionDigits: 2 })}%`
 
 export default function OrcamentoClient() {
-  const router = useRouter()
   const ask = usePromptDialog()
-  const { rates } = useCotacao()
+  const { doMes } = useCotacao()
   const [mes, setMes] = useState(hojeISO().slice(0, 7)) // AAAA-MM
   const [fatias, setFatias] = useState<BudgetBucket[]>([])
   const [txs, setTxs] = useState<Transaction[]>([])
   const [carregado, setCarregado] = useState(false)
   const [erro, setErro] = useState<string | null>(null)
 
-  const api = useCallback(
-    async (url: string, init?: RequestInit) => {
-      const res = await fetch(url, init)
-      if (res.status === 401) {
-        router.push('/login')
-        throw new Error('Sessão expirada')
-      }
-      const body = await res.json().catch(() => null)
-      if (!res.ok) throw new Error(body?.error ?? 'Erro na requisição')
-      return body
-    },
-    [router],
-  )
+  const api = useApi()
   const enviar = useCallback(
     (url: string, method: string, body?: unknown) =>
       api(url, {
@@ -122,8 +109,9 @@ export default function OrcamentoClient() {
 
   // ---- números do mês
   const emReal = useCallback(
-    (v: number | string, m?: string | null) => valorEmBRL(v, (m ?? 'BRL') as Moeda, rates),
-    [rates],
+    // Cotação do mês escolhido (fechamento, se já passou).
+    (v: number | string, m?: string | null) => valorEmBRL(v, (m ?? 'BRL') as Moeda, doMes(mes)),
+    [doMes, mes],
   )
   const entradas = txs.filter((t) => t.tipo === 'entrada').reduce((s, t) => s + emReal(t.valor, t.moeda), 0)
   const saidas = useMemo(() => txs.filter((t) => t.tipo === 'saida'), [txs])

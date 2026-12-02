@@ -1,4 +1,4 @@
-import type { AuthContext } from '@/server/auth/context'
+import { exigirTenant, type AuthContext } from '@/server/auth/context'
 import { placeRepo } from './place.repo'
 import { placeCreateSchema, placeUpdateSchema } from './place.schema'
 import { ErroHttp } from '@/server/erro'
@@ -15,7 +15,7 @@ export const placeService = {
 
   create: (ctx: AuthContext, input: unknown) => {
     const values = placeCreateSchema.parse(input)
-    return placeRepo.create(ctx.supabase, { ...values, tenant_id: ctx.tenantId })
+    return placeRepo.create(ctx.supabase, { ...values, tenant_id: exigirTenant(ctx) })
   },
 
   update: async (ctx: AuthContext, id: string, input: unknown) => {

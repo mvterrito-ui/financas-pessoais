@@ -1,7 +1,6 @@
 'use client'
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { useRouter } from 'next/navigation'
 import { rotuloMes, mesAnterior } from '@/lib/utils'
 import {
   mesAtualBR,
@@ -11,11 +10,11 @@ import {
 } from '@/server/patrimonio/patrimonio.calc'
 import { sincronizarPatrimonio } from '@/lib/sincronizar'
 import type { StatusSalvar } from './LinhaBem'
+import { useApi } from '@/lib/useApi'
 
 // Bens do Patrimônio e o valor de cada um no mês escolhido: carregar, editar,
 // salvar, trocar moeda, ocultar e remover. Usado no Patrimônio e em Moeda.
 export function useBensMes() {
-  const router = useRouter()
   const [places, setPlaces] = useState<WealthPlace[]>([])
   const [snaps, setSnaps] = useState<WealthSnapshot[]>([])
   const [mes, setMes] = useState(mesAtualBR().slice(0, 7)) // horário de Brasília
@@ -23,28 +22,22 @@ export function useBensMes() {
   const [erro, setErro] = useState<string | null>(null)
   const [status, setStatus] = useState<Record<string, StatusSalvar>>({})
 
-  const api = useCallback(
-    async (url: string, init?: RequestInit) => {
-      const res = await fetch(url, init)
-      if (res.status === 401) {
-        router.push('/login')
-        throw new Error('Sessão expirada')
-      }
-      const body = await res.json().catch(() => null)
-      if (!res.ok) throw new Error(body?.error ?? 'Erro na requisição')
-      return body
-    },
-    [router],
-  )
+  const api = useApi()
 
-  const carregar = useCallback(async () => {
-    try {
-      const [p, s] = await Promise.all([api('/api/place'), api('/api/snapshot')])
-      setPlaces(p)
-      setSnaps(s)
-    } catch (e) {
-      setErro((e as Error).message)
-    }
+  // Várias recargas podem correr juntas (carga inicial, sincronização, saves
+  // em linhas diferentes): só a resposta da mais recente é aplicada.
+  const ultima = useRef(0)
+  const carregar = useCallback(() => {
+    const n = ++ultima.current
+    return Promise.all([api('/api/place'), api('/api/snapshot')])
+      .then(([p, s]) => {
+        if (n !== ultima.current) return
+        setPlaces(p)
+        setSnaps(s)
+      })
+      .catch((e) => {
+        if (n === ultima.current) setErro((e as Error).message)
+      })
   }, [api])
 
   // Carrega JÁ o que está salvo; em paralelo atualiza a foto do mês atual

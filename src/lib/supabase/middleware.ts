@@ -1,6 +1,6 @@
 import { createServerClient } from '@supabase/ssr'
 import { NextResponse, type NextRequest } from 'next/server'
-import { SESSAO_MAX_HORAS, loginEmMsDosClaims } from '@/lib/sessao'
+import { sessaoExpirada } from '@/lib/sessao'
 
 // Roda em TODA requisição (chamado pelo proxy.ts): renova a sessão,
 // manda quem não está logado pro /login e aplica o limite de 12h.
@@ -51,8 +51,7 @@ export async function updateSession(request: NextRequest) {
   }
 
   // Logout automático: 12h depois do LOGIN (não do último uso).
-  const login = loginEmMsDosClaims(claims)
-  if (login !== null && Date.now() >= login + SESSAO_MAX_HORAS * 3600_000) {
+  if (sessaoExpirada(claims)) {
     await supabase.auth.signOut() // limpa os cookies (via setAll -> response)
     return comCookies(
       ehApi

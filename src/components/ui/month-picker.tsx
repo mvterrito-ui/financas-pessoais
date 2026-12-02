@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react'
 import { ChevronLeft, ChevronRight, Calendar } from 'lucide-react'
-import { cn } from '@/lib/utils'
+import { cn, hojeISO } from '@/lib/utils'
 
 const MESES = [
   'Janeiro', 'Fevereiro', 'Março', 'Abril', 'Maio', 'Junho',
@@ -32,8 +32,13 @@ export function MonthPicker({
   const anoSel = Number(value.slice(0, 4))
   const mesSel = Number(value.slice(5, 7)) // 1-12
 
-  // Quando o value muda por fora, acompanha o ano mostrado.
-  useEffect(() => setAnoVisivel(Number(value.slice(0, 4))), [value])
+  // Quando o value muda por fora, acompanha o ano mostrado (ajuste durante o
+  // render, sem efeito: evita um render a mais com o ano antigo).
+  const [valueBase, setValueBase] = useState(value)
+  if (value !== valueBase) {
+    setValueBase(value)
+    setAnoVisivel(anoSel)
+  }
 
   // Fecha ao clicar fora.
   useEffect(() => {
@@ -154,7 +159,9 @@ export function MesCampo({
   className?: string
 }) {
   const [aberto, setAberto] = useState(false)
-  const base = value || min || new Date().toISOString().slice(0, 7)
+  // Mês de hoje no horário de Brasília (em UTC, depois das 21h do último dia
+  // do mês já seria o mês seguinte).
+  const base = value || min || hojeISO().slice(0, 7)
   const [anoVisivel, setAnoVisivel] = useState(() => Number(base.slice(0, 4)))
   const anoSel = value ? Number(value.slice(0, 4)) : null
   const mesSel = value ? Number(value.slice(5, 7)) : null

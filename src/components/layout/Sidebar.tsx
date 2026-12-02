@@ -110,9 +110,11 @@ export function Sidebar({ aberto = false, onFechar }: { aberto?: boolean; onFech
   // proxy.ts já barra qualquer requisição depois disso).
   useEffect(() => {
     let timer: ReturnType<typeof setTimeout> | undefined
+    let vivo = true
     supabase.auth.getSession().then(({ data: { session } }) => {
       const expira = expiraEmMs(session?.access_token)
-      if (expira === null) return
+      // Desmontou antes da resposta: não cria um timer que ninguém limpa.
+      if (expira === null || !vivo) return
       timer = setTimeout(
         async () => {
           await supabase.auth.signOut()
@@ -121,7 +123,10 @@ export function Sidebar({ aberto = false, onFechar }: { aberto?: boolean; onFech
         Math.max(0, expira - Date.now()),
       )
     })
-    return () => clearTimeout(timer)
+    return () => {
+      vivo = false
+      clearTimeout(timer)
+    }
   }, [supabase, router])
 
   async function sair() {

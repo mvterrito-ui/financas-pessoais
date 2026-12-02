@@ -17,13 +17,13 @@ describe('sessao', () => {
 
   it('sem amr com timestamp => não sabe (null) e não expira', () => {
     expect(loginEmMs(jwt({ amr: ['password'] }))).toBeNull()
-    expect(sessaoExpirada(jwt({}), Date.now())).toBe(false)
-    expect(sessaoExpirada('lixo')).toBe(false)
+    expect(sessaoExpirada({}, Date.now())).toBe(false)
+    expect(sessaoExpirada({ amr: 'lixo' })).toBe(false)
     expect(sessaoExpirada(null)).toBe(false)
   })
 
   it('expira 12h depois do login', () => {
-    const t = jwt({ amr: [{ method: 'password', timestamp: LOGIN }] })
+    const t = { amr: [{ method: 'password', timestamp: LOGIN }] }
     expect(sessaoExpirada(t, LOGIN * 1000 + 11.9 * H)).toBe(false)
     expect(sessaoExpirada(t, LOGIN * 1000 + 12 * H)).toBe(true)
   })

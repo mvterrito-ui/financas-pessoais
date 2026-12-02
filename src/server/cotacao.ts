@@ -5,21 +5,27 @@ import { fechamentoMensal, type RatesPorMes } from './cambio.calc'
 // Preço atual no Yahoo Finance, pelo símbolo completo. Devolve
 // { CHAVE: preço } usando a chave original; quem não tem cotação fica de fora.
 async function precosYahoo(simbolos: { chave: string; simbolo: string }[]): Promise<Record<string, number>> {
+  const falhas: string[] = []
   async function precoDe({ chave, simbolo }: { chave: string; simbolo: string }): Promise<[string, number] | null> {
     try {
       const res = await fetch(`https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(simbolo)}`, {
         headers: { 'User-Agent': 'Mozilla/5.0' },
         next: { revalidate: 60 },
+        signal: AbortSignal.timeout(6000),
       })
+      if (!res.ok) throw new Error(`HTTP ${res.status}`)
       const data = await res.json()
       const preco = data?.chart?.result?.[0]?.meta?.regularMarketPrice
       return typeof preco === 'number' ? [chave, preco] : null
-    } catch {
+    } catch (e) {
+      falhas.push(`${simbolo} (${(e as Error).message})`)
       return null
     }
   }
   const precos: Record<string, number> = {}
   for (const r of await Promise.all(simbolos.map(precoDe))) if (r) precos[r[0]] = r[1]
+  // Limite de requisições do Yahoo (429) e afins ficam visíveis no log.
+  if (falhas.length) console.warn(`[cotacao] Yahoo sem preço: ${falhas.join(', ')}`)
   return precos
 }
 

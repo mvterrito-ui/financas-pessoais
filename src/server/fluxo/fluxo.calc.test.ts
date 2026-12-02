@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import {
+  txEmBRL,
   totalEntradas,
   totalSaidas,
   saldo,
@@ -102,5 +103,18 @@ describe('parcelamento', () => {
     expect(ps.map((p) => p.valor)).toEqual([33.33, 33.33, 33.34])
     const soma = ps.reduce((s, p) => s + p.valor, 0)
     expect(soma).toBeCloseTo(100, 2) // soma das parcelas = total exato
+  })
+
+  it('converte cada lançamento pela cotação do mês dele', () => {
+    const porMes = (data: string) =>
+      data.startsWith('2026-10') ? { USD: 5, EUR: 6 } : { USD: 5.5, EUR: 6.5 }
+    const txs = [
+      { id: '1', tipo: 'saida', valor: 10, moeda: 'USD', data: '2026-10-20' },
+      { id: '2', tipo: 'saida', valor: 10, moeda: 'USD', data: '2026-12-01' },
+      { id: '3', tipo: 'saida', valor: 100, moeda: 'BRL', data: '2026-10-05' },
+    ] as Transaction[]
+    expect(txEmBRL(txs[0], porMes)).toBe(50)
+    expect(totalSaidas(txs, porMes)).toBe(50 + 55 + 100)
+    expect(totalSaidas(txs, { USD: 5, EUR: 6 })).toBe(200)
   })
 })

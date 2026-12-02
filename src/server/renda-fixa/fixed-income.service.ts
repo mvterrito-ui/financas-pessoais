@@ -1,7 +1,6 @@
 import { exigirTenant, type AuthContext } from '@/server/auth/context'
 import { buscarTudo, ok } from '@/server/fluxo/crud'
 import { ErroHttp } from '@/server/erro'
-import { posicao, type Posicao } from '@/server/investimentos/mensal.calc'
 import { mesAtualBR } from '@/server/patrimonio/patrimonio.calc'
 import { fixedIncomeRepo } from './fixed-income.repo'
 import {
@@ -72,26 +71,12 @@ export const fixedIncomeService = {
   gravarMes: async (ctx: AuthContext, input: unknown) => {
     const values = fixedIncomeMesSchema.parse(input)
     const tenant = exigirTenant(ctx)
-    const linha = ok(
+    return ok(
       await ctx.supabase
         .from('fixed_income_mes')
         .upsert({ ...values, tenant_id: tenant }, { onConflict: 'fixed_income_id,mes' })
         .select()
         .single(),
     )
-    // Atualiza o total do título (usado no Patrimônio e na Visão geral).
-    const meses = ok(
-      await ctx.supabase
-        .from('fixed_income_mes')
-        .select('mes, aplicado, atual')
-        .eq('tenant_id', tenant)
-        .eq('fixed_income_id', values.fixed_income_id),
-    ) as Posicao[]
-    const t = posicao(meses, mesAtualBR().slice(0, 7))
-    await fixedIncomeRepo.update(ctx.supabase, values.fixed_income_id, {
-      valor_aplicado: t.aplicado,
-      valor_atual: t.atual,
-    })
-    return linha
   },
 }
