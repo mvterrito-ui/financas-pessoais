@@ -28,7 +28,10 @@ if (!process.argv.includes('--sim')) {
 import { randomBytes, randomUUID } from 'node:crypto'
 import { createClient } from '@supabase/supabase-js'
 
-const DEMO_EMAIL = 'joao.demo@gmail.com'
+// example.com é reservado: ninguém recebe e-mail nele, então ninguém consegue
+// pedir troca de senha da conta demo.
+const DEMO_EMAIL = 'demo@example.com'
+const EMAIL_ANTIGO = 'joao.demo@gmail.com'
 // Senha NUNCA fixa no código (o repositório é público): vem de DEMO_SENHA ou é
 // gerada aleatória a cada execução e mostrada no fim.
 const DEMO_SENHA = process.env.DEMO_SENHA || randomBytes(9).toString('base64url')
@@ -94,6 +97,13 @@ async function inserirEmLotes(tabela, linhas) {
 const { data: lista, error: errList } = await supabase.auth.admin.listUsers()
 ok(errList, 'listUsers')
 let user = lista.users.find((u) => u.email?.toLowerCase() === DEMO_EMAIL)
+const antigo = lista.users.find((u) => u.email?.toLowerCase() === EMAIL_ANTIGO)
+if (!user && antigo) {
+  // Demo criado com o e-mail antigo: troca o e-mail e mantém o mesmo tenant.
+  ok((await supabase.auth.admin.updateUserById(antigo.id, { email: DEMO_EMAIL, email_confirm: true })).error, 'trocar e-mail')
+  user = antigo
+  console.log(`E-mail do demo trocado: ${EMAIL_ANTIGO} -> ${DEMO_EMAIL}`)
+}
 let senhaMostrada = DEMO_SENHA
 if (!user) {
   const { data, error } = await supabase.auth.admin.createUser({
@@ -324,10 +334,10 @@ ok((await supabase.from('fii').insert([
 // Renda fixa mês a mês: total aplicado e valor atual de cada título. O total
 // do título (valor_aplicado / valor_atual) é a posição do último mês.
 const titulos = await inserir('fixed_income', [
-  { tenant_id, nome: 'Tesouro Selic 2029', instituicao: 'XP', tipo: 'Tesouro', vencimento: '2029-03-01' },
+  { tenant_id, nome: 'Tesouro Selic 2029', instituicao: 'BTG', tipo: 'Tesouro', vencimento: '2029-03-01' },
   { tenant_id, nome: 'CDB 110% CDI', instituicao: 'Banco Inter', tipo: 'CDB', vencimento: '2027-06-01' },
-  { tenant_id, nome: 'LCI 95% CDI', instituicao: 'Nubank', tipo: 'LCI', vencimento: `${A1}-12-15` },
-  { tenant_id, nome: 'Tesouro IPCA+ 2035', instituicao: 'XP', tipo: 'Tesouro', vencimento: '2035-05-15' },
+  { tenant_id, nome: 'LCI 95% CDI', instituicao: 'Itaú', tipo: 'LCI', vencimento: `${A1}-12-15` },
+  { tenant_id, nome: 'Tesouro IPCA+ 2035', instituicao: 'BTG', tipo: 'Tesouro', vencimento: '2035-05-15' },
 ], 'id, nome')
 // [título, mês de início (índice em MESES), aporte inicial, aporte mensal, taxa ao mês]
 const planoRF = [
@@ -361,7 +371,7 @@ ok((await supabase.from('fixed_income_mes').insert(mesesRF)).error, 'inserir fix
 // Cripto em dólar, mês a mês por corretora: total aplicado e valor atual.
 const mesesCripto = []
 const cent = (n) => Math.round(n * 100) / 100
-const pos = { BINANCE: { aplicado: 0, atual: 0 }, BYBIT: { aplicado: 0, atual: 0 } }
+const pos = { COINBASE: { aplicado: 0, atual: 0 }, KRAKEN: { aplicado: 0, atual: 0 } }
 MESES.forEach((m, i) => {
   const mover = (exchange, aporte, resultado) => {
     const p = pos[exchange]
@@ -369,21 +379,21 @@ MESES.forEach((m, i) => {
     p.atual = cent(Math.max(0, p.atual + aporte + resultado))
     mesesCripto.push({ tenant_id, exchange, mes: `${m}-01`, aplicado: p.aplicado, atual: p.atual })
   }
-  mover('BINANCE', i === 0 ? 2000 : i % 3 === 0 ? 250 : i === 14 ? -400 : 0, entre(-180, 230))
-  if (i >= 12) mover('BYBIT', i === 12 ? 800 : 0, entre(-70, 45))
+  mover('COINBASE', i === 0 ? 2000 : i % 3 === 0 ? 250 : i === 14 ? -400 : 0, entre(-180, 230))
+  if (i >= 12) mover('KRAKEN', i === 12 ? 800 : 0, entre(-70, 45))
 })
 ok((await supabase.from('crypto_mes').insert(mesesCripto)).error, 'inserir crypto_mes')
 ok((await supabase.from('crypto_item').insert([
-  { tenant_id, exchange: 'BINANCE', label: 'BTC', valor: 2400, ordem: 1 },
-  { tenant_id, exchange: 'BINANCE', label: 'ETH', valor: 900, ordem: 2 },
-  { tenant_id, exchange: 'BINANCE', label: 'SOL', valor: 350, ordem: 3 },
-  { tenant_id, exchange: 'BYBIT', label: 'Outros', valor: 680, ordem: 1 },
+  { tenant_id, exchange: 'COINBASE', label: 'BTC', valor: 2400, ordem: 1 },
+  { tenant_id, exchange: 'COINBASE', label: 'ETH', valor: 900, ordem: 2 },
+  { tenant_id, exchange: 'COINBASE', label: 'SOL', valor: 350, ordem: 3 },
+  { tenant_id, exchange: 'KRAKEN', label: 'Outros', valor: 680, ordem: 1 },
 ])).error, 'inserir crypto_item')
 // Consórcios: em andamento (com reajuste), contemplado e encerrado.
 const consorcios = await inserir('consorcio', [
-  { tenant_id, nome: 'Apartamento', administradora: 'Porto Seguro', tipo: 'imovel', valor_carta: 300000, prazo_meses: 200, parcelas_pagas: MESES.length, valor_parcela: 1650, status: 'ativo' },
-  { tenant_id, nome: 'Carro', administradora: 'Embracon', tipo: 'veiculo', valor_carta: 80000, prazo_meses: 60, parcelas_pagas: 38, valor_parcela: 1420, status: 'contemplado' },
-  { tenant_id, nome: 'Moto', administradora: 'Honda', tipo: 'veiculo', valor_carta: 18000, prazo_meses: 36, parcelas_pagas: 36, valor_parcela: 560, status: 'encerrado' },
+  { tenant_id, nome: 'Apartamento', administradora: 'Porto Seguro', tipo: 'imovel', valor_carta: 300000, prazo_meses: 200, parcelas_pagas: MESES.length, valor_parcela: 1650, custo_total: 348000, status: 'ativo' },
+  { tenant_id, nome: 'Carro', administradora: 'Embracon', tipo: 'veiculo', valor_carta: 80000, prazo_meses: 60, parcelas_pagas: 38, valor_parcela: 1420, custo_total: 86400, status: 'contemplado' },
+  { tenant_id, nome: 'Moto', administradora: 'Honda', tipo: 'veiculo', valor_carta: 18000, prazo_meses: 36, parcelas_pagas: 36, valor_parcela: 560, custo_total: 20160, status: 'encerrado' },
 ], 'id, nome')
 ok((await supabase.from('consorcio_reajuste').insert([
   { tenant_id, consorcio_id: consorcios.find((c) => c.nome === 'Apartamento').id, a_partir_parcela: 13, valor_parcela: 1720 },

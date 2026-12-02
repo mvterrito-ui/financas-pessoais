@@ -53,3 +53,6 @@ AGENTS.md
 
 # script local de importação (não versionar)
 scripts/importar-orcamento-svn.mjs
+
+# scripts locais de importação das planilhas pessoais (não versionar)
+scripts/importar-*.mjs

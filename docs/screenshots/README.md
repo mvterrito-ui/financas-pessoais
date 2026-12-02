@@ -1,12 +1,7 @@
 # Screenshots
 
-Coloque aqui os prints referenciados no README principal, com **estes nomes exatos**:
+Prints usados no README principal. Cada tela tem duas versões: `-light` e `-dark`.
 
-- `visao-geral.png` — Dashboard (Visão geral)
-- `fluxo.png` — Fluxo de Caixa
-- `relatorios.png` — Relatórios (gastos por categoria)
-- `projecao.png` — Projeção inteligente
-- `patrimonio.png` — Patrimônio
-- `orcamento.png` — Orçamento
-
-Capture **logado como o usuário de demonstração** (dados fictícios), nunca com dados reais.
+- Sempre capturados com o usuário de demonstração (`npm run seed:demo -- --sim`), que só tem dados fictícios. Nunca com dados reais.
+- Desktop em 1440 x 900 e celular em 390 x 844, os dois com densidade 2x.
+- Formato WebP (qualidade 88), pra manter o repositório leve.

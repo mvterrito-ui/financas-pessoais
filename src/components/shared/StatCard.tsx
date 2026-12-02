@@ -15,6 +15,7 @@ interface StatCardProps {
   highlight?: boolean
   /** Versão menor, pra linhas com muitos cards lado a lado. */
   compact?: boolean
+  className?: string
 }
 
 const valueColor: Record<Accent, string> = {
@@ -48,6 +49,7 @@ export function StatCard({
   accent = 'default',
   highlight,
   compact,
+  className,
 }: StatCardProps) {
   return (
     <Card
@@ -55,6 +57,7 @@ export function StatCard({
         'relative overflow-hidden',
         compact ? 'p-3.5' : 'p-4',
         highlight && 'border-primary/30 ring-1 ring-primary/15',
+        className,
       )}
     >
       {highlight && (

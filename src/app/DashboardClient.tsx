@@ -51,16 +51,21 @@ import { metaFora, pctDaReceita, textoMeta, type Grupo, type Item } from '@/serv
 import { sincronizarPatrimonio } from '@/lib/sincronizar'
 import { useCotacao } from '@/lib/useRates'
 
-// Colunas da linha de patrimônio + investimentos no desktop (um ao lado do outro).
-const COLUNAS: Record<number, string> = {
-  1: 'xl:grid-cols-1',
-  2: 'xl:grid-cols-2',
-  3: 'xl:grid-cols-3',
-  4: 'xl:grid-cols-4',
-  5: 'xl:grid-cols-5',
-  6: 'xl:grid-cols-6',
-  7: 'xl:grid-cols-7',
-  8: 'xl:grid-cols-8',
+// Grade de patrimônio + investimentos. Com muitos cards, duas linhas até a tela
+// ter largura pra todos lado a lado (senão o valor quebra no meio). Quando a
+// quantidade é ímpar, o card de patrimônio ocupa duas colunas.
+const GRADE: Record<number, { grade: string; destaque?: string }> = {
+  1: { grade: 'lg:grid-cols-1' },
+  2: { grade: 'lg:grid-cols-2' },
+  3: { grade: 'lg:grid-cols-3' },
+  4: { grade: 'lg:grid-cols-4' },
+  5: { grade: 'lg:grid-cols-3 xl:grid-cols-5', destaque: 'sm:col-span-2 xl:col-span-1' },
+  6: { grade: 'lg:grid-cols-3 2xl:grid-cols-6' },
+  7: {
+    grade: 'lg:grid-cols-4 min-[1800px]:grid-cols-7',
+    destaque: 'sm:col-span-2 min-[1800px]:col-span-1',
+  },
+  8: { grade: 'lg:grid-cols-4 min-[1800px]:grid-cols-8' },
 }
 
 // L/P com sinal e cor (verde ganho, vermelho perda).
@@ -245,6 +250,7 @@ export default function DashboardClient() {
   ].filter((i) => i.ok)
   const qtdLinha = investimentos.length + 1 // + patrimônio
   const compacto = qtdLinha >= 6
+  const grade = GRADE[qtdLinha] ?? GRADE[8]
 
   // Metas do mês: quanto cada grupo do plano levou da receita do mês.
   const grupoDoItem = new Map(plano.itens.map((i) => [i.id, i.group_id]))
@@ -272,13 +278,14 @@ export default function DashboardClient() {
         </p>
       )}
       {/* Patrimônio + investimentos, lado a lado */}
-      <div className={`mb-5 grid gap-3 sm:grid-cols-2 lg:grid-cols-4 ${COLUNAS[qtdLinha]}`}>
+      <div className={`mb-5 grid gap-3 sm:grid-cols-2 ${grade.grade}`}>
         <StatCard
           label={`Patrimônio (${rotuloMes(patMes)})`}
           value={formatBRL(patAtual)}
           icon={Landmark}
           highlight
           compact={compacto}
+          className={grade.destaque}
           sub={
             patVar === null
               ? 'Sem mês anterior pra comparar'
