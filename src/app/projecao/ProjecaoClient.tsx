@@ -38,7 +38,7 @@ export default function ProjecaoClient() {
   const router = useRouter()
   const [places, setPlaces] = useState<WealthPlace[]>([])
   const [snaps, setSnaps] = useState<WealthSnapshot[]>([])
-  const { rates } = useCotacao()
+  const { doMes } = useCotacao()
   const [erro, setErro] = useState<string | null>(null)
 
   // controles
@@ -80,7 +80,7 @@ export default function ProjecaoClient() {
   )
 
   // Série histórica do patrimônio todo, já em real e somada por mês.
-  const serie = useMemo(() => evolucaoBRL(snaps, moedaDoLugar, rates), [snaps, moedaDoLugar, rates])
+  const serie = useMemo(() => evolucaoBRL(snaps, moedaDoLugar, doMes), [snaps, moedaDoLugar, doMes])
 
   // Taxa: CDI atual até o usuário digitar outra. Sem CDI, vale o que for digitado.
   const usandoCdi = taxaInput === null && cdi !== null

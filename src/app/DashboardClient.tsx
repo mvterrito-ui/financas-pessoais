@@ -78,7 +78,7 @@ const usd = (n: number) => n.toLocaleString('pt-BR', { style: 'currency', curren
 export default function DashboardClient() {
   const router = useRouter()
   const [mes, setMes] = useState(hojeISO().slice(0, 7))
-  const { rates } = useCotacao()
+  const { rates, doMes } = useCotacao()
 
   const [txs, setTxs] = useState<Transaction[]>([])
   const [places, setPlaces] = useState<WealthPlace[]>([])
@@ -192,8 +192,8 @@ export default function DashboardClient() {
     [places],
   )
   const serie = useMemo(
-    () => evolucaoBRL(snaps, moedaDoLugar, rates),
-    [snaps, moedaDoLugar, rates],
+    () => evolucaoBRL(snaps, moedaDoLugar, doMes),
+    [snaps, moedaDoLugar, doMes],
   )
   const patAtual = serie.length ? serie[serie.length - 1].total : 0
   const patAnterior = serie.length > 1 ? serie[serie.length - 2].total : 0

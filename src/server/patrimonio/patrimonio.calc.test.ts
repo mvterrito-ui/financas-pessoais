@@ -30,6 +30,15 @@ describe('patrimonio.calc', () => {
     ])
   })
 
+  it('evolução usa a cotação de cada mês', () => {
+    const snaps = [
+      { id: 'a', place_id: 'p2', mes: '2026-01-01', valor: 10 },
+      { id: 'b', place_id: 'p2', mes: '2026-02-01', valor: 10 },
+    ] as WealthSnapshot[]
+    const porMes = (mes: string) => (mes.startsWith('2026-01') ? { USD: 5, EUR: 6 } : { USD: 6, EUR: 7 })
+    expect(evolucaoBRL(snaps, { p2: 'USD' }, porMes).map((p) => p.total)).toEqual([50, 60])
+  })
+
   it('variação percentual (e null quando não há base)', () => {
     expect(variacaoPct(110, 100)).toBeCloseTo(10)
     expect(variacaoPct(90, 100)).toBeCloseTo(-10)

@@ -69,7 +69,7 @@ function fmtMoeda(v: number, moeda: Moeda) {
 
 export default function PatrimonioClient() {
   const ask = usePromptDialog()
-  const { rates, aoVivo: rateAoVivo } = useCotacao()
+  const cotacao = useCotacao()
   const {
     places,
     snaps,
@@ -88,6 +88,9 @@ export default function PatrimonioClient() {
     renomearLugar,
     criarLugar,
   } = useBensMes()
+  // Mês fechado usa a cotação de fechamento daquele mês; o atual, a de hoje.
+  const rates = cotacao.doMes(mesData)
+  const { doMes } = cotacao
 
   async function novoLugar() {
     const v = await ask({
@@ -155,13 +158,13 @@ export default function PatrimonioClient() {
     const alvo = `${mesAnterior(mes)}-01`
     return snaps
       .filter((s) => s.mes.slice(0, 10) === alvo)
-      .reduce((s, x) => s + emBRL(Number(x.valor), moedaDoLugar[x.place_id] ?? 'BRL', rates), 0)
-  }, [snaps, mes, moedaDoLugar, rates])
+      .reduce((s, x) => s + emBRL(Number(x.valor), moedaDoLugar[x.place_id] ?? 'BRL', doMes(alvo)), 0)
+  }, [snaps, mes, moedaDoLugar, doMes])
 
   const variacao = variacaoPct(totalBRL, totalAnteriorBRL)
   const serie = useMemo(
-    () => evolucaoBRL(snaps, moedaDoLugar, rates),
-    [snaps, moedaDoLugar, rates],
+    () => evolucaoBRL(snaps, moedaDoLugar, doMes),
+    [snaps, moedaDoLugar, doMes],
   )
 
   // Uma série por investimento, nos mesmos meses do gráfico total (mês sem valor = 0).
@@ -171,7 +174,7 @@ export default function PatrimonioClient() {
       const porMes = new Map<string, number>()
       for (const s of snaps) {
         if (!ids.has(s.place_id)) continue
-        const brl = emBRL(Number(s.valor), moedaDoLugar[s.place_id] ?? 'BRL', rates)
+        const brl = emBRL(Number(s.valor), moedaDoLugar[s.place_id] ?? 'BRL', doMes(s.mes))
         porMes.set(s.mes, (porMes.get(s.mes) ?? 0) + brl)
       }
       return meses.map((mes) => ({ mes, total: porMes.get(mes) ?? 0 }))
@@ -192,7 +195,7 @@ export default function PatrimonioClient() {
     return grupos
       .map((g) => ({ ...g, serie: somaPor(new Set(g.ids)) }))
       .filter((g) => g.serie.slice(-12).some((p) => p.total !== 0))
-  }, [serie, snaps, autos, contasMoeda, moedaDoLugar, rates])
+  }, [serie, snaps, autos, contasMoeda, moedaDoLugar, doMes])
 
 
   async function renomear(p: WealthPlace) {
@@ -223,7 +226,7 @@ export default function PatrimonioClient() {
         <span className="ml-auto self-center text-xs text-muted-foreground">
           <ArrowLeftRight className="mr-1 inline h-3 w-3" />
           USD {formatBRL(rates.USD)} · EUR {formatBRL(rates.EUR)}{' '}
-          {rateAoVivo ? '(ao vivo)' : '(estimado)'}
+          ({cotacao.rotulo(mesData)})
         </span>
       </div>
 

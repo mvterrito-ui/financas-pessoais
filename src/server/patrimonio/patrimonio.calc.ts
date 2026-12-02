@@ -57,11 +57,13 @@ export function emBRL(valor: number, moeda: Moeda, rates: Rates): number {
 export function evolucaoBRL(
   snaps: WealthSnapshot[],
   moedaDoLugar: Record<string, Moeda>,
-  rates: Rates,
+  /** Cotação fixa ou a de cada mês ('AAAA-MM-01' -> cotação). */
+  rates: Rates | ((mes: string) => Rates),
 ): { mes: string; total: number }[] {
   const porMes = new Map<string, number>()
   for (const s of snaps) {
-    const brl = emBRL(Number(s.valor), moedaDoLugar[s.place_id] ?? 'BRL', rates)
+    const r = typeof rates === 'function' ? rates(s.mes) : rates
+    const brl = emBRL(Number(s.valor), moedaDoLugar[s.place_id] ?? 'BRL', r)
     porMes.set(s.mes, (porMes.get(s.mes) ?? 0) + brl)
   }
   return [...porMes.entries()]

@@ -24,7 +24,7 @@ const fmtMoeda = (v: number, moeda: Moeda) =>
 // conta); aqui ficam reunidas e convertidas pela cotação do dia.
 export default function MoedaClient() {
   const ask = usePromptDialog()
-  const { rates, aoVivo } = useCotacao()
+  const cotacao = useCotacao()
   const {
     places,
     mes,
@@ -42,6 +42,8 @@ export default function MoedaClient() {
     renomearLugar,
     criarLugar,
   } = useBensMes()
+  // Mês fechado usa a cotação de fechamento daquele mês; o atual, a de hoje.
+  const rates = cotacao.doMes(mesData)
   const [verOcultos, setVerOcultos] = useState(false)
 
   const contas = useMemo(() => places.filter(ehMoeda), [places])
@@ -118,7 +120,7 @@ export default function MoedaClient() {
         </div>
         <span className="ml-auto self-center text-xs text-muted-foreground">
           <ArrowLeftRight className="mr-1 inline h-3 w-3" />
-          USD {formatBRL(rates.USD)} · EUR {formatBRL(rates.EUR)} {aoVivo ? '(ao vivo)' : '(estimado)'}
+          USD {formatBRL(rates.USD)} · EUR {formatBRL(rates.EUR)} ({cotacao.rotulo(mesData)})
         </span>
       </div>
 

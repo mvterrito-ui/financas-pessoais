@@ -1,4 +1,6 @@
 // Cotações ao vivo usadas no servidor (sem token/conta).
+import type { Rates } from './fluxo/fluxo.calc'
+import { fechamentoMensal, type RatesPorMes } from './cambio.calc'
 
 // Preço atual no Yahoo Finance, pelo símbolo completo. Devolve
 // { CHAVE: preço } usando a chave original; quem não tem cotação fica de fora.
@@ -153,4 +155,67 @@ export async function cdiAnual(): Promise<number | null> {
     }
   }
   return null
+}
+
+// ---- Câmbio (dólar e euro em real) ----------------------------------
+// Banco Central Europeu via Frankfurter (sem chave). Reserva: ExchangeRate-API
+// e AwesomeAPI. A cotação muda uma vez por dia útil.
+
+const FRANKFURTER = 'https://api.frankfurter.dev/v1'
+
+async function json(url: string, revalidate: number): Promise<unknown> {
+  const res = await fetch(url, { headers: { 'User-Agent': 'Mozilla/5.0' }, next: { revalidate } })
+  if (!res.ok) throw new Error(`HTTP ${res.status}`)
+  return res.json()
+}
+
+const valida = (r: Rates) => r.USD > 0 && r.EUR > 0 && r.USD < 100 && r.EUR < 100
+
+/** Cotação de hoje e a data dela ('AAAA-MM-DD'); null se nenhuma fonte respondeu. */
+export async function cambioHoje(): Promise<(Rates & { data: string }) | null> {
+  const fontes: (() => Promise<(Rates & { data: string }) | null>)[] = [
+    async () => {
+      const d = (await json(`${FRANKFURTER}/latest?from=USD&to=BRL,EUR`, 3600)) as {
+        date: string
+        rates: { BRL: number; EUR: number }
+      }
+      return { USD: d.rates.BRL, EUR: d.rates.BRL / d.rates.EUR, data: d.date }
+    },
+    async () => {
+      const d = (await json('https://open.er-api.com/v6/latest/USD', 3600)) as {
+        time_last_update_unix: number
+        rates: { BRL: number; EUR: number }
+      }
+      const data = new Date(d.time_last_update_unix * 1000).toISOString().slice(0, 10)
+      return { USD: d.rates.BRL, EUR: d.rates.BRL / d.rates.EUR, data }
+    },
+    async () => {
+      const d = (await json('https://economia.awesomeapi.com.br/json/last/USD-BRL,EUR-BRL', 1800)) as {
+        USDBRL: { bid: string; create_date: string }
+        EURBRL: { bid: string }
+      }
+      return { USD: Number(d.USDBRL.bid), EUR: Number(d.EURBRL.bid), data: d.USDBRL.create_date.slice(0, 10) }
+    },
+  ]
+  for (const fonte of fontes) {
+    try {
+      const r = await fonte()
+      if (r && valida(r)) return r
+    } catch {
+      // tenta a próxima fonte
+    }
+  }
+  return null
+}
+
+/** Fechamento de cada mês desde 2016 (cache de 12 h). */
+export async function cambioMensal(): Promise<RatesPorMes> {
+  try {
+    const d = (await json(`${FRANKFURTER}/2016-01-01..?from=USD&to=BRL,EUR`, 43200)) as {
+      rates: Record<string, { BRL?: number; EUR?: number }>
+    }
+    return fechamentoMensal(d.rates)
+  } catch {
+    return {}
+  }
 }
