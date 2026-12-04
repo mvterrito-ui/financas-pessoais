@@ -48,6 +48,8 @@ import {
   type TipoConsorcio,
 } from '@/server/consorcio/consorcio.calc'
 import { useApi } from '@/lib/useApi'
+import { ordenar } from '@/lib/ordenacao'
+import { ThOrdenavel, useOrdem } from '@/components/ui/th-ordenavel'
 
 const TIPOS: Record<TipoConsorcio, { label: string; icon: LucideIcon }> = {
   imovel: { label: 'Imóvel', icon: House },
@@ -546,8 +548,22 @@ export default function ConsorcioClient() {
   )
 }
 
+type ColunaSaldo = 'parcela' | 'valor' | 'pago' | 'saldo'
+
 function SaldoMesAMes({ c, reajustes }: { c: Consorcio; reajustes: Reajuste[] }) {
-  const linhas = evolucaoSaldo(c, reajustes)
+  const [ordem, ordenarPor] = useOrdem<ColunaSaldo>()
+  const linhas = ordenar(evolucaoSaldo(c, reajustes), ordem, (l, col) => l[col])
+  const th = (coluna: ColunaSaldo, rotulo: string, direita = false) => (
+    <ThOrdenavel
+      coluna={coluna}
+      ordem={ordem}
+      onOrdenar={ordenarPor}
+      direita={direita}
+      className="px-3 py-2 font-medium"
+    >
+      {rotulo}
+    </ThOrdenavel>
+  )
   const estimada = parcelaEstimada(c, reajustes)
   return (
     <div className="space-y-3">
@@ -560,10 +576,10 @@ function SaldoMesAMes({ c, reajustes }: { c: Consorcio; reajustes: Reajuste[] })
         <table className="w-full text-sm">
           <thead className="sticky top-0 border-b border-border bg-card text-left text-xs text-muted-foreground">
             <tr>
-              <th className="px-3 py-2 font-medium">Parcela</th>
-              <th className="px-3 py-2 text-right font-medium">Valor</th>
-              <th className="px-3 py-2 text-right font-medium">Pago até aqui</th>
-              <th className="px-3 py-2 text-right font-medium">Saldo devedor</th>
+              {th('parcela', 'Parcela')}
+              {th('valor', 'Valor', true)}
+              {th('pago', 'Pago até aqui', true)}
+              {th('saldo', 'Saldo devedor', true)}
             </tr>
           </thead>
           <tbody className="divide-y divide-border">

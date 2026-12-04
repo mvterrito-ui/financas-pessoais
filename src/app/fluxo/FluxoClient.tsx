@@ -52,6 +52,10 @@ import { CategoriaSelect, gruposDoTipo, nomeCategoria, type Plano } from '@/comp
 import { dataNoMes, type Previsto } from '@/server/recorrencia/recorrencia.calc'
 import { useCotacao } from '@/lib/useRates'
 import { useApi } from '@/lib/useApi'
+import { ordenar } from '@/lib/ordenacao'
+import { ThOrdenavel, useOrdem } from '@/components/ui/th-ordenavel'
+
+type ColunaTx = 'data' | 'descricao' | 'fatia' | 'tipo' | 'valor'
 
 // Função (não constante): a data é a de HOJE no momento em que o formulário
 // abre — como constante, ficava congelada no dia em que a página carregou.
@@ -390,6 +394,34 @@ export default function FluxoClient() {
   const nomeDaCategoria = (id: string | null | undefined) => nomeCategoria(plano, id)
   const nomeFatia = (id: string | null) => fatias.find((x) => x.id === id)?.name ?? '—'
 
+  const [ordem, ordenarPor] = useOrdem<ColunaTx>()
+  const linhasTx = ordenar(txs, ordem, (t, c) => {
+    switch (c) {
+      case 'data':
+        return t.data
+      case 'descricao':
+        return t.descricao
+      case 'fatia':
+        return t.tipo === 'saida' ? fatias.find((x) => x.id === t.budget_id)?.name : null
+      case 'tipo':
+        return t.tipo === 'entrada' ? 'Entrada' : 'Saída'
+      case 'valor':
+        // Em real e com sinal: saídas antes das entradas no crescente.
+        return (t.tipo === 'entrada' ? 1 : -1) * txEmBRL(t, doMes)
+    }
+  })
+  const thTx = (coluna: ColunaTx, rotulo: string, direita = false) => (
+    <ThOrdenavel
+      coluna={coluna}
+      ordem={ordem}
+      onOrdenar={ordenarPor}
+      direita={direita}
+      className="px-4 py-3 font-medium"
+    >
+      {rotulo}
+    </ThOrdenavel>
+  )
+
   const aConfirmar = previstos.filter((p) => !p.confirmada && (!fTipo || p.recorrencia.tipo === fTipo))
 
   // Preview das parcelas (mesmíssimo cálculo que o back vai usar).
@@ -586,16 +618,16 @@ export default function FluxoClient() {
           <table className="w-full min-w-max text-sm">
             <thead className="border-b border-border bg-muted/40 text-left text-muted-foreground">
               <tr>
-                <th className="px-4 py-3 font-medium">Data</th>
-                <th className="px-4 py-3 font-medium">Descrição</th>
-                <th className="px-4 py-3 font-medium">Fatia</th>
-                <th className="px-4 py-3 font-medium">Tipo</th>
-                <th className="px-4 py-3 text-right font-medium">Valor</th>
+                {thTx('data', 'Data')}
+                {thTx('descricao', 'Descrição')}
+                {thTx('fatia', 'Fatia')}
+                {thTx('tipo', 'Tipo')}
+                {thTx('valor', 'Valor', true)}
                 <th className="px-4 py-3"></th>
               </tr>
             </thead>
             <tbody>
-              {txs.map((t) => (
+              {linhasTx.map((t) => (
                 <tr key={t.id} className="border-b border-border last:border-0 hover:bg-muted/30">
                   <td className="whitespace-nowrap px-4 py-3 tabular-nums">
                     {formatData(t.data)}

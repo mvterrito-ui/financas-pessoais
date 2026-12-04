@@ -321,6 +321,7 @@ export default function CriptoClient() {
             if (fim) {
               return {
                 chave: n,
+                nome: n,
                 regs: movsDe(n),
                 titulo: n,
                 subtitulo: `Removida em ${rotuloMes(fim)}`,
@@ -328,6 +329,7 @@ export default function CriptoClient() {
             }
             return {
               chave: n,
+              nome: n,
               regs: movsDe(n),
               titulo: (
                 <button

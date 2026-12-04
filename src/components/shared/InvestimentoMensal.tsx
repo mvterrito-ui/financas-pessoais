@@ -7,6 +7,8 @@ import { Button } from '@/components/ui/button'
 import { Modal } from '@/components/ui/modal'
 import { MoneyCommit } from '@/components/ui/money-input'
 import { cn, rotuloMes } from '@/lib/utils'
+import { ordenar } from '@/lib/ordenacao'
+import { ThOrdenavel, useOrdem } from '@/components/ui/th-ordenavel'
 import {
   doMes,
   posicao,
@@ -23,6 +25,8 @@ export type CamposMes = { aplicado: number; atual: number }
 
 export type LinhaMensal = {
   chave: string
+  /** Texto usado pra ordenar pela 1ª coluna. */
+  nome: string
   titulo: ReactNode
   subtitulo?: ReactNode
   regs: Posicao[]
@@ -91,21 +95,41 @@ export function TabelaMensal({
     mes,
   )
 
+  type Coluna = 'nome' | 'aplicado' | 'atual' | 'lp'
+  const [ordem, ordenarPor] = useOrdem<Coluna>()
+  const ordenadas = ordenar(linhas, ordem, (l, c) => {
+    if (c === 'nome') return l.nome
+    const p = posicao(l.regs, mes)
+    if (!p.base) return null
+    return c === 'aplicado' ? p.aplicado : c === 'atual' ? p.atual : p.resultado
+  })
+  const th = (coluna: Coluna, rotulo: string, direita = false) => (
+    <ThOrdenavel
+      coluna={coluna}
+      ordem={ordem}
+      onOrdenar={ordenarPor}
+      direita={direita}
+      className="px-4 py-3 font-medium"
+    >
+      {rotulo}
+    </ThOrdenavel>
+  )
+
   return (
     <Card className="overflow-hidden">
       <div className="overflow-x-auto">
         <table className="w-full min-w-max text-sm">
           <thead className="border-b border-border bg-muted/40 text-left text-muted-foreground">
             <tr>
-              <th className="px-4 py-3 font-medium">{rotuloLinha}</th>
-              <th className="px-4 py-3 font-medium">Valor aplicado</th>
-              <th className="px-4 py-3 font-medium">Valor atual</th>
-              <th className="px-4 py-3 text-right font-medium">Lucro / Prejuízo</th>
+              {th('nome', rotuloLinha)}
+              {th('aplicado', 'Valor aplicado')}
+              {th('atual', 'Valor atual')}
+              {th('lp', 'Lucro / Prejuízo', true)}
               <th className="px-4 py-3"></th>
             </tr>
           </thead>
           <tbody>
-            {linhas.map((l) => {
+            {ordenadas.map((l) => {
               const p = posicao(l.regs, mes)
               const herdado = p.base !== null && p.base !== mes
               // Remonta os campos quando muda o mês ou o valor salvo.
@@ -211,6 +235,32 @@ export function HistoricoMensal({
     setAno(anoInicial)
   }
 
+  type Coluna = 'mes' | 'aplicado' | 'atual' | 'lp'
+  const [ordem, ordenarPor] = useOrdem<Coluna>()
+  const meses = ordenar(
+    MESES.map((nome, i) => {
+      const mes = `${ano}-${String(i + 1).padStart(2, '0')}`
+      return { nome, mes, p: posicao(regs, mes) }
+    }),
+    ordem,
+    ({ mes, p }, c) => {
+      if (c === 'mes') return mes
+      if (!p.base || p.encerrado) return null
+      return c === 'aplicado' ? p.aplicado : c === 'atual' ? p.atual : p.resultado
+    },
+  )
+  const th = (coluna: Coluna, rotulo: string, className: string, direita = false) => (
+    <ThOrdenavel
+      coluna={coluna}
+      ordem={ordem}
+      onOrdenar={ordenarPor}
+      direita={direita}
+      className={className}
+    >
+      {rotulo}
+    </ThOrdenavel>
+  )
+
   return (
     <Modal open={aberto} onClose={onFechar} title={titulo}>
       <div className="mb-3 flex items-center justify-between">
@@ -236,17 +286,15 @@ export function HistoricoMensal({
         <table className="w-full text-sm">
           <thead className="border-b border-border bg-muted/40 text-left text-xs text-muted-foreground">
             <tr>
-              <th className="px-3 py-2 font-medium">Mês</th>
-              <th className="px-2 py-2 font-medium">Aplicado</th>
-              <th className="px-2 py-2 font-medium">Atual</th>
-              <th className="px-3 py-2 text-right font-medium">L/P</th>
+              {th('mes', 'Mês', 'px-3 py-2 font-medium')}
+              {th('aplicado', 'Aplicado', 'px-2 py-2 font-medium')}
+              {th('atual', 'Atual', 'px-2 py-2 font-medium')}
+              {th('lp', 'L/P', 'px-3 py-2 font-medium', true)}
             </tr>
           </thead>
           <tbody className="divide-y divide-border">
-            {MESES.map((nome, i) => {
-              const mes = `${ano}-${String(i + 1).padStart(2, '0')}`
+            {meses.map(({ nome, mes, p }) => {
               const proprio = doMes(regs, mes)
-              const p = posicao(regs, mes)
               const chave = `${mes}|${p.base}|${p.aplicado}|${p.atual}`
               if (p.encerrado) {
                 return (

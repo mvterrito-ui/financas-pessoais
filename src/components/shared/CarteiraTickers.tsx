@@ -22,6 +22,10 @@ import {
   type Quotes,
 } from '@/server/fii/fii.calc'
 import { useApi } from '@/lib/useApi'
+import { ordenar } from '@/lib/ordenacao'
+import { ThOrdenavel, useOrdem } from '@/components/ui/th-ordenavel'
+
+type Coluna = 'ticker' | 'quantidade' | 'preco_medio' | 'aplicado' | 'preco' | 'atual' | 'lp'
 
 export type CarteiraConfig = {
   /** Base da API: '/api/fii' ou '/api/acao' (cotação em `${api}/quote`). */
@@ -125,6 +129,37 @@ export function CarteiraTickers({ config: c }: { config: CarteiraConfig }) {
 
   const t = totais(itens, quotes)
 
+  const [ordem, ordenarPor] = useOrdem<Coluna>()
+  const linhas = ordenar(itens, ordem, (f, c) => {
+    switch (c) {
+      case 'ticker':
+        return f.ticker
+      case 'quantidade':
+        return Number(f.quantidade)
+      case 'preco_medio':
+        return Number(f.preco_medio)
+      case 'aplicado':
+        return investido(f)
+      case 'preco':
+        return quotes[f.ticker]
+      case 'atual':
+        return valorAtual(f, quotes)
+      case 'lp':
+        return lucro(f, quotes)
+    }
+  })
+  const th = (coluna: Coluna, rotulo: string, direita = false) => (
+    <ThOrdenavel
+      coluna={coluna}
+      ordem={ordem}
+      onOrdenar={ordenarPor}
+      direita={direita}
+      className="px-4 py-3 font-medium"
+    >
+      {rotulo}
+    </ThOrdenavel>
+  )
+
   return (
     <PageLayout
       title={c.titulo}
@@ -183,17 +218,18 @@ export function CarteiraTickers({ config: c }: { config: CarteiraConfig }) {
           <table className="w-full min-w-max text-sm">
             <thead className="border-b border-border bg-muted/40 text-left text-muted-foreground">
               <tr>
-                <th className="px-4 py-3 font-medium">Ticker</th>
-                <th className="px-4 py-3 font-medium">Qtd.</th>
-                <th className="px-4 py-3 font-medium">Preço médio</th>
-                <th className="px-4 py-3 font-medium">Preço atual</th>
-                <th className="px-4 py-3 text-right font-medium">Valor atual</th>
-                <th className="px-4 py-3 text-right font-medium">L/P</th>
+                {th('ticker', 'Ticker')}
+                {th('quantidade', 'Qtd.')}
+                {th('preco_medio', 'Preço médio')}
+                {th('aplicado', 'Valor aplicado', true)}
+                {th('preco', 'Preço atual')}
+                {th('atual', 'Valor atual', true)}
+                {th('lp', 'L/P', true)}
                 <th className="px-4 py-3"></th>
               </tr>
             </thead>
             <tbody>
-              {itens.map((f) => {
+              {linhas.map((f) => {
                 const preco = quotes[f.ticker]
                 const lp = lucro(f, quotes)
                 const ret = retornoPct(investido(f), lp)
@@ -218,6 +254,7 @@ export function CarteiraTickers({ config: c }: { config: CarteiraConfig }) {
                         onCommit={(v) => salvar(f.id, 'preco_medio', v)}
                       />
                     </td>
+                    <td className="px-4 py-3 text-right tabular-nums">{fmt(investido(f))}</td>
                     <td className="px-4 py-3 tabular-nums text-muted-foreground">
                       {preco == null ? '—' : fmt(preco)}
                     </td>
@@ -254,9 +291,11 @@ export function CarteiraTickers({ config: c }: { config: CarteiraConfig }) {
             </tbody>
             <tfoot>
               <tr className="border-t border-border bg-muted/30 font-semibold">
-                <td className="px-4 py-3" colSpan={4}>
+                <td className="px-4 py-3" colSpan={3}>
                   Total
                 </td>
+                <td className="px-4 py-3 text-right tabular-nums">{fmt(t.aplicado)}</td>
+                <td></td>
                 <td className="px-4 py-3 text-right tabular-nums text-primary">
                   {fmt(t.atual)}
                 </td>

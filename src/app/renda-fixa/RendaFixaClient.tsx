@@ -272,6 +272,7 @@ export default function RendaFixaClient() {
             const fim = f.ativo === false ? encerramento(movsDe(f.id)) : null
             return {
               chave: f.id,
+              nome: f.nome,
               regs: movsDe(f.id),
               titulo: f.nome,
               subtitulo:

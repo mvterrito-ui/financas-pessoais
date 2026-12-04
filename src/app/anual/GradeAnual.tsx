@@ -37,6 +37,11 @@ import { formatData } from '@/lib/utils'
 import { mesAtualBR } from '@/server/patrimonio/patrimonio.calc'
 import type { Transaction } from '@/server/fluxo/fluxo.calc'
 import { MESES_CURTOS, TIPOS } from './tipos'
+import { ordenar } from '@/lib/ordenacao'
+import { ThOrdenavel, useOrdem } from '@/components/ui/th-ordenavel'
+
+// Ordena as categorias dentro de cada grupo e subgrupo (os totais não mudam).
+type ColunaGrade = 'nome' | 'total' | 'media' | `m${number}`
 
 type Resumo = ReturnType<typeof resumoFn>
 export type ModoGrade = 'comparar' | 'realizado' | 'planejado'
@@ -170,6 +175,16 @@ export function GradeAnual(props: {
   }
 
   const destaque = (i: number) => i === mesDestaque && 'bg-primary/[0.04]'
+
+  const [ordem, ordenarPor] = useOrdem<ColunaGrade>()
+  const ordenarItens = (lista: Item[]) =>
+    ordenar(lista, ordem, (item, c) => {
+      if (c === 'nome') return item.name
+      const serie = serieDoItem(item.id, meses, modo === 'planejado' ? props.plano : props.realizado)
+      if (c === 'total') return serie.some((v) => v !== undefined) ? total(serie) : null
+      if (c === 'media') return media(serie)
+      return serie[Number(c.slice(1))]
+    })
   // Totais exibidos: planejado no modo Planejado; realizado nos outros.
   const rExibido = modo === 'planejado' ? resumoPlano : resumoReal
 
@@ -323,7 +338,10 @@ export function GradeAnual(props: {
         <table className="w-full min-w-max border-separate border-spacing-0 text-sm">
           <thead>
             <tr className="text-xs font-medium text-muted-foreground">
-              <th
+              <ThOrdenavel
+                coluna="nome"
+                ordem={ordem}
+                onOrdenar={ordenarPor}
                 className={cn(
                   COL_NOME,
                   FUNDO_CABECALHO,
@@ -331,21 +349,41 @@ export function GradeAnual(props: {
                 )}
               >
                 Categoria
-              </th>
+              </ThOrdenavel>
               {MESES_CURTOS.map((m, i) => (
-                <th
+                <ThOrdenavel
                   key={m}
+                  coluna={`m${i}`}
+                  ordem={ordem}
+                  onOrdenar={ordenarPor}
+                  direita
                   className={cn(
                     COL_MES,
-                    'border-b border-border bg-muted/40 px-2.5 py-2 text-right',
+                    'border-b border-border bg-muted/40 px-2.5 py-2',
                     i === mesDestaque && 'bg-primary/10 text-primary',
                   )}
                 >
                   {m}
-                </th>
+                </ThOrdenavel>
               ))}
-              <th className="min-w-28 border-b border-border bg-muted/40 px-3 py-2.5 text-right">Total</th>
-              <th className="min-w-28 border-b border-border bg-muted/40 px-3 py-2.5 text-right">Média</th>
+              <ThOrdenavel
+                coluna="total"
+                ordem={ordem}
+                onOrdenar={ordenarPor}
+                direita
+                className="min-w-28 border-b border-border bg-muted/40 px-3 py-2.5"
+              >
+                Total
+              </ThOrdenavel>
+              <ThOrdenavel
+                coluna="media"
+                ordem={ordem}
+                onOrdenar={ordenarPor}
+                direita
+                className="min-w-28 border-b border-border bg-muted/40 px-3 py-2.5"
+              >
+                Média
+              </ThOrdenavel>
             </tr>
           </thead>
 
@@ -442,7 +480,7 @@ export function GradeAnual(props: {
                       </tr>
                     )}
 
-                    {soltos.map((i) => linhaItem(i, g.tipo, false))}
+                    {ordenarItens(soltos).map((i) => linhaItem(i, g.tipo, false))}
 
                     {subs.map((c) => (
                       <Fragment key={c.id}>
@@ -467,7 +505,9 @@ export function GradeAnual(props: {
                           </td>
                           <td colSpan={14} className={cn(LINHA, 'bg-muted/30')} />
                         </tr>
-                        {visiveis.filter((i) => i.category_id === c.id).map((i) => linhaItem(i, g.tipo, true))}
+                        {ordenarItens(visiveis.filter((i) => i.category_id === c.id)).map((i) =>
+                          linhaItem(i, g.tipo, true),
+                        )}
                       </Fragment>
                     ))}
                   </>
