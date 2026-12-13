@@ -1,6 +1,6 @@
 'use client'
 
-import { useState, type ReactNode } from 'react'
+import { useState, type ReactNode, type ThHTMLAttributes } from 'react'
 import { ArrowDown, ArrowUp, ArrowUpDown } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { proximaOrdem, type Ordem } from '@/lib/ordenacao'
@@ -20,7 +20,8 @@ export function ThOrdenavel<K extends string>({
   direita,
   className,
   children,
-}: {
+  ...resto
+}: Omit<ThHTMLAttributes<HTMLTableCellElement>, 'children'> & {
   coluna: K
   ordem: Ordem<K>
   onOrdenar: (coluna: K) => void
@@ -33,6 +34,7 @@ export function ThOrdenavel<K extends string>({
   const Icone = !ativa ? ArrowUpDown : ordem.direcao === 'asc' ? ArrowUp : ArrowDown
   return (
     <th
+      {...resto}
       className={cn(direita && 'text-right', className)}
       aria-sort={!ativa ? 'none' : ordem.direcao === 'asc' ? 'ascending' : 'descending'}
     >

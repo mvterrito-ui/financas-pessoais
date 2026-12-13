@@ -1,6 +1,6 @@
 'use client'
 
-import { Fragment, useState, type ReactNode } from 'react'
+import { Fragment, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import {
   ChevronRight,
   Eye,
@@ -61,6 +61,12 @@ const COL_MES = 'w-28 min-w-28 px-1'
 // os meses aparecem por trás). Mesmo tom de bg-muted/40 e bg-muted/30 sobre o card.
 const FUNDO_CABECALHO = 'bg-[color-mix(in_oklab,var(--color-muted)_40%,var(--color-card))]'
 const FUNDO_SUBGRUPO = 'bg-[color-mix(in_oklab,var(--color-muted)_30%,var(--color-card))]'
+const FUNDO_DESTAQUE = 'bg-[color-mix(in_oklab,var(--color-primary)_10%,var(--color-card))]'
+// Total e Média ficam fixos à direita (a partir de telas médias; no celular
+// não sobraria espaço pros meses). Os meses rolam por baixo deles.
+const COL_TOTAL =
+  'z-10 w-32 min-w-32 max-w-32 md:sticky md:right-32 md:shadow-[-1px_0_0_var(--color-border)]'
+const COL_MEDIA = 'z-10 w-32 min-w-32 max-w-32 md:sticky md:right-0'
 // border-separate (necessário pro sticky) ignora borda em <tr>: vai em cada <td>.
 const LINHA = 'border-t border-border'
 
@@ -175,6 +181,29 @@ export function GradeAnual(props: {
   }
 
   const destaque = (i: number) => i === mesDestaque && 'bg-primary/[0.04]'
+
+  // Ao abrir (e ao trocar de ano), rola até o mês atual ficar colado no Total.
+  // Ano passado: até dezembro. Ano futuro: fica em janeiro.
+  const rolagem = useRef<HTMLDivElement>(null)
+  const ano = meses[0]?.slice(0, 4)
+  useLayoutEffect(() => {
+    const el = rolagem.current
+    if (!el || !ano) return
+    const anoAtual = mesAtual.slice(0, 4)
+    if (ano > anoAtual) {
+      el.scrollLeft = 0
+      return
+    }
+    const ultimo = ano < anoAtual ? 11 : (mesDestaque ?? 11)
+    const th = el.querySelector<HTMLElement>(`[data-mes="${ultimo}"]`)
+    const fixos = el.querySelector<HTMLElement>('[data-fixo-direita]')
+    if (!th) return
+    const larguraFixos =
+      fixos && getComputedStyle(fixos).right !== 'auto' // fixo à direita só em telas médias
+        ? el.getBoundingClientRect().right - fixos.getBoundingClientRect().left
+        : 0
+    el.scrollLeft = th.offsetLeft + th.offsetWidth - (el.clientWidth - larguraFixos)
+  }, [ano, mesDestaque, mesAtual])
 
   const [ordem, ordenarPor] = useOrdem<ColunaGrade>()
   const ordenarItens = (lista: Item[]) =>
@@ -305,8 +334,12 @@ export function GradeAnual(props: {
             </td>
           )
         })}
-        <td className={cn(LINHA, 'px-3 py-0.5 text-right font-medium tabular-nums')}>{fmt(total(exibida))}</td>
-        <td className={cn(LINHA, 'px-3 py-0.5 text-right tabular-nums text-muted-foreground')}>{fmt(media(exibida))}</td>
+        <td className={cn(COL_TOTAL, LINHA, 'bg-card px-3 py-0.5 text-right font-medium tabular-nums')}>
+          {fmt(total(exibida))}
+        </td>
+        <td className={cn(COL_MEDIA, LINHA, 'bg-card px-3 py-0.5 text-right tabular-nums text-muted-foreground')}>
+          {fmt(media(exibida))}
+        </td>
       </tr>
     )
   }
@@ -324,8 +357,8 @@ export function GradeAnual(props: {
             <span className={cn('tabular-nums', v === undefined && 'text-muted-foreground/60')}>{fmt(v)}</span>
           </td>
         ))}
-        <td className={cn(LINHA, 'bg-muted px-3 py-1.5 text-right tabular-nums')}>{fmt(total(exibida))}</td>
-        <td className={cn(LINHA, 'bg-muted px-3 py-1.5 text-right tabular-nums text-muted-foreground')}>
+        <td className={cn(COL_TOTAL, LINHA, 'bg-muted px-3 py-1.5 text-right tabular-nums')}>{fmt(total(exibida))}</td>
+        <td className={cn(COL_MEDIA, LINHA, 'bg-muted px-3 py-1.5 text-right tabular-nums text-muted-foreground')}>
           {fmt(media(exibida))}
         </td>
       </tr>
@@ -334,7 +367,8 @@ export function GradeAnual(props: {
 
   return (
     <Card className="mb-5 overflow-hidden">
-      <div className="overflow-x-auto">
+      {/* Rola dentro do card (altura da tela): o cabeçalho dos meses fica fixo. */}
+      <div ref={rolagem} className="max-h-[calc(100dvh-9rem)] overflow-auto overscroll-x-contain">
         <table className="w-full min-w-max border-separate border-spacing-0 text-sm">
           <thead>
             <tr className="text-xs font-medium text-muted-foreground">
@@ -345,7 +379,7 @@ export function GradeAnual(props: {
                 className={cn(
                   COL_NOME,
                   FUNDO_CABECALHO,
-                  'z-20 border-b border-border px-4 py-2 text-left',
+                  'top-0 z-30 border-b border-border px-4 py-2 text-left',
                 )}
               >
                 Categoria
@@ -357,10 +391,11 @@ export function GradeAnual(props: {
                   ordem={ordem}
                   onOrdenar={ordenarPor}
                   direita
+                  data-mes={i}
                   className={cn(
                     COL_MES,
-                    'border-b border-border bg-muted/40 px-2.5 py-2',
-                    i === mesDestaque && 'bg-primary/10 text-primary',
+                    'sticky top-0 z-20 border-b border-border px-2.5 py-2',
+                    i === mesDestaque ? cn(FUNDO_DESTAQUE, 'text-primary') : FUNDO_CABECALHO,
                   )}
                 >
                   {m}
@@ -371,7 +406,8 @@ export function GradeAnual(props: {
                 ordem={ordem}
                 onOrdenar={ordenarPor}
                 direita
-                className="min-w-28 border-b border-border bg-muted/40 px-3 py-2.5"
+                data-fixo-direita
+                className={cn(COL_TOTAL, FUNDO_CABECALHO, 'sticky top-0 z-30 border-b border-border px-3 py-2.5')}
               >
                 Total
               </ThOrdenavel>
@@ -380,7 +416,7 @@ export function GradeAnual(props: {
                 ordem={ordem}
                 onOrdenar={ordenarPor}
                 direita
-                className="min-w-28 border-b border-border bg-muted/40 px-3 py-2.5"
+                className={cn(COL_MEDIA, FUNDO_CABECALHO, 'sticky top-0 z-30 border-b border-border px-3 py-2.5')}
               >
                 Média
               </ThOrdenavel>
@@ -440,7 +476,7 @@ export function GradeAnual(props: {
                     </div>
                   </td>
                   <td colSpan={14} className="border-t-4 border-background px-3 py-2">
-                    <div className="flex flex-wrap items-center gap-2 text-xs">
+                    <div className="sticky left-[calc(10rem+0.75rem)] flex w-max max-w-[calc(100vw-14rem)] flex-wrap sm:max-w-[40rem] items-center gap-2 text-xs sm:left-[calc(15rem+0.75rem)]">
                       <span className={cn('rounded-full px-2 py-0.5 font-semibold ring-1 ring-inset', tipo.selo)}>
                         {tipo.label}
                       </span>
@@ -472,7 +508,7 @@ export function GradeAnual(props: {
                           <button
                             type="button"
                             onClick={() => props.onNovoItem(g)}
-                            className="inline-flex items-center gap-1 font-medium text-primary hover:underline"
+                            className="sticky left-4 inline-flex items-center gap-1 font-medium text-primary hover:underline"
                           >
                             <Plus className="h-3.5 w-3.5" /> Adicionar a primeira categoria
                           </button>
@@ -538,7 +574,8 @@ export function GradeAnual(props: {
                       return (
                         <td
                           className={cn(
-                            'px-3 py-1 text-right tabular-nums',
+                            COL_TOTAL,
+                            'bg-card px-3 py-1 text-right tabular-nums',
                             metaFora(g.tipo, pct, g.meta_pct == null ? null : Number(g.meta_pct)) && 'font-semibold text-destructive',
                           )}
                         >
@@ -546,7 +583,7 @@ export function GradeAnual(props: {
                         </td>
                       )
                     })()}
-                    <td />
+                    <td className={cn(COL_MEDIA, 'bg-card')} />
                   </tr>
                 )}
               </tbody>
@@ -591,13 +628,19 @@ export function GradeAnual(props: {
               ))}
               <td
                 className={cn(
+                  COL_TOTAL,
                   'border-t-2 border-foreground/20 bg-muted px-3 py-2.5 text-right tabular-nums',
                   total(rExibido.saldo) >= 0 ? 'text-success' : 'text-destructive',
                 )}
               >
                 {fmt(total(rExibido.saldo))}
               </td>
-              <td className="border-t-2 border-foreground/20 bg-muted px-3 py-2.5 text-right tabular-nums text-muted-foreground">
+              <td
+                className={cn(
+                  COL_MEDIA,
+                  'border-t-2 border-foreground/20 bg-muted px-3 py-2.5 text-right tabular-nums text-muted-foreground',
+                )}
+              >
                 {fmt(media(rExibido.saldo))}
               </td>
             </tr>
