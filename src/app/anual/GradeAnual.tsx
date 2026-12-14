@@ -65,8 +65,20 @@ const FUNDO_DESTAQUE = 'bg-[color-mix(in_oklab,var(--color-primary)_10%,var(--co
 // Total e Média ficam fixos à direita (a partir de telas médias; no celular
 // não sobraria espaço pros meses). Os meses rolam por baixo deles.
 const COL_TOTAL =
-  'z-10 w-32 min-w-32 max-w-32 md:sticky md:right-32 md:shadow-[-1px_0_0_var(--color-border)]'
-const COL_MEDIA = 'z-10 w-32 min-w-32 max-w-32 md:sticky md:right-0'
+  'z-10 w-28 min-w-28 max-w-28 whitespace-nowrap px-2 md:sticky md:right-24 md:shadow-[-1px_0_0_var(--color-border)]'
+const COL_MEDIA = 'z-10 w-24 min-w-24 max-w-24 whitespace-nowrap px-2 md:sticky md:right-0'
+// Fundo próprio das duas colunas (faixa contínua), mais escuro nas linhas de total.
+const FUNDO_FIXO = 'bg-[color-mix(in_oklab,var(--color-muted)_65%,var(--color-card))]'
+const FUNDO_FIXO_FORTE = 'bg-[color-mix(in_oklab,var(--color-muted),var(--color-foreground)_7%)]'
+// Células vazias de Total e Média nas linhas de título (grupo, subgrupo, resumo).
+function FixosVazios({ className }: { className?: string }) {
+  return (
+    <>
+      <td className={cn(COL_TOTAL, FUNDO_FIXO, className)} />
+      <td className={cn(COL_MEDIA, FUNDO_FIXO, className)} />
+    </>
+  )
+}
 // border-separate (necessário pro sticky) ignora borda em <tr>: vai em cada <td>.
 const LINHA = 'border-t border-border'
 
@@ -334,10 +346,10 @@ export function GradeAnual(props: {
             </td>
           )
         })}
-        <td className={cn(COL_TOTAL, LINHA, 'bg-card px-3 py-0.5 text-right font-medium tabular-nums')}>
+        <td className={cn(COL_TOTAL, LINHA, FUNDO_FIXO, 'py-0.5 text-right font-medium tabular-nums')}>
           {fmt(total(exibida))}
         </td>
-        <td className={cn(COL_MEDIA, LINHA, 'bg-card px-3 py-0.5 text-right tabular-nums text-muted-foreground')}>
+        <td className={cn(COL_MEDIA, LINHA, FUNDO_FIXO, 'py-0.5 text-right tabular-nums text-muted-foreground')}>
           {fmt(media(exibida))}
         </td>
       </tr>
@@ -357,8 +369,8 @@ export function GradeAnual(props: {
             <span className={cn('tabular-nums', v === undefined && 'text-muted-foreground/60')}>{fmt(v)}</span>
           </td>
         ))}
-        <td className={cn(COL_TOTAL, LINHA, 'bg-muted px-3 py-1.5 text-right tabular-nums')}>{fmt(total(exibida))}</td>
-        <td className={cn(COL_MEDIA, LINHA, 'bg-muted px-3 py-1.5 text-right tabular-nums text-muted-foreground')}>
+        <td className={cn(COL_TOTAL, LINHA, FUNDO_FIXO_FORTE, 'py-1.5 text-right tabular-nums')}>{fmt(total(exibida))}</td>
+        <td className={cn(COL_MEDIA, LINHA, FUNDO_FIXO_FORTE, 'py-1.5 text-right tabular-nums text-muted-foreground')}>
           {fmt(media(exibida))}
         </td>
       </tr>
@@ -407,7 +419,7 @@ export function GradeAnual(props: {
                 onOrdenar={ordenarPor}
                 direita
                 data-fixo-direita
-                className={cn(COL_TOTAL, FUNDO_CABECALHO, 'sticky top-0 z-30 border-b border-border px-3 py-2.5')}
+                className={cn(COL_TOTAL, FUNDO_FIXO_FORTE, 'sticky top-0 z-30 border-b border-border py-2.5')}
               >
                 Total
               </ThOrdenavel>
@@ -416,7 +428,7 @@ export function GradeAnual(props: {
                 ordem={ordem}
                 onOrdenar={ordenarPor}
                 direita
-                className={cn(COL_MEDIA, FUNDO_CABECALHO, 'sticky top-0 z-30 border-b border-border px-3 py-2.5')}
+                className={cn(COL_MEDIA, FUNDO_FIXO_FORTE, 'sticky top-0 z-30 border-b border-border py-2.5')}
               >
                 Média
               </ThOrdenavel>
@@ -475,7 +487,7 @@ export function GradeAnual(props: {
                       </Acoes>
                     </div>
                   </td>
-                  <td colSpan={14} className="border-t-4 border-background px-3 py-2">
+                  <td colSpan={12} className="border-t-4 border-background px-3 py-2">
                     <div className="sticky left-[calc(10rem+0.75rem)] flex w-max max-w-[calc(100vw-14rem)] flex-wrap sm:max-w-[40rem] items-center gap-2 text-xs sm:left-[calc(15rem+0.75rem)]">
                       <span className={cn('rounded-full px-2 py-0.5 font-semibold ring-1 ring-inset', tipo.selo)}>
                         {tipo.label}
@@ -498,13 +510,14 @@ export function GradeAnual(props: {
                       )}
                     </div>
                   </td>
+                  <FixosVazios className="border-t-4 border-background" />
                 </tr>
 
                 {aberto && (
                   <>
                     {doGrupo.length === 0 && (
                       <tr>
-                        <td colSpan={15} className={cn(LINHA, 'px-4 py-3 text-sm text-muted-foreground')}>
+                        <td colSpan={13} className={cn(LINHA, 'px-4 py-3 text-sm text-muted-foreground')}>
                           <button
                             type="button"
                             onClick={() => props.onNovoItem(g)}
@@ -513,6 +526,7 @@ export function GradeAnual(props: {
                             <Plus className="h-3.5 w-3.5" /> Adicionar a primeira categoria
                           </button>
                         </td>
+                        <FixosVazios className={LINHA} />
                       </tr>
                     )}
 
@@ -539,7 +553,8 @@ export function GradeAnual(props: {
                               </Acoes>
                             </div>
                           </td>
-                          <td colSpan={14} className={cn(LINHA, 'bg-muted/30')} />
+                          <td colSpan={12} className={cn(LINHA, 'bg-muted/30')} />
+                          <FixosVazios className={LINHA} />
                         </tr>
                         {ordenarItens(visiveis.filter((i) => i.category_id === c.id)).map((i) =>
                           linhaItem(i, g.tipo, true),
@@ -575,7 +590,8 @@ export function GradeAnual(props: {
                         <td
                           className={cn(
                             COL_TOTAL,
-                            'bg-card px-3 py-1 text-right tabular-nums',
+                            FUNDO_FIXO,
+                            'py-1 text-right tabular-nums',
                             metaFora(g.tipo, pct, g.meta_pct == null ? null : Number(g.meta_pct)) && 'font-semibold text-destructive',
                           )}
                         >
@@ -583,7 +599,7 @@ export function GradeAnual(props: {
                         </td>
                       )
                     })()}
-                    <td className={cn(COL_MEDIA, 'bg-card')} />
+                    <td className={cn(COL_MEDIA, FUNDO_FIXO)} />
                   </tr>
                 )}
               </tbody>
@@ -596,7 +612,8 @@ export function GradeAnual(props: {
               <td className={cn(COL_NOME, 'border-t-4 border-background px-4 pb-1 pt-4')}>
                 <span className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Resumo</span>
               </td>
-              <td colSpan={14} className="border-t-4 border-background" />
+              <td colSpan={12} className="border-t-4 border-background" />
+              <FixosVazios className="border-t-4 border-background" />
             </tr>
             {grupos.map((g) => (
               <Fragment key={g.id}>
@@ -629,7 +646,8 @@ export function GradeAnual(props: {
               <td
                 className={cn(
                   COL_TOTAL,
-                  'border-t-2 border-foreground/20 bg-muted px-3 py-2.5 text-right tabular-nums',
+                  FUNDO_FIXO_FORTE,
+                  'border-t-2 border-foreground/20 py-2.5 text-right tabular-nums',
                   total(rExibido.saldo) >= 0 ? 'text-success' : 'text-destructive',
                 )}
               >
@@ -638,7 +656,8 @@ export function GradeAnual(props: {
               <td
                 className={cn(
                   COL_MEDIA,
-                  'border-t-2 border-foreground/20 bg-muted px-3 py-2.5 text-right tabular-nums text-muted-foreground',
+                  FUNDO_FIXO_FORTE,
+                  'border-t-2 border-foreground/20 py-2.5 text-right tabular-nums text-muted-foreground',
                 )}
               >
                 {fmt(media(rExibido.saldo))}
