@@ -60,7 +60,10 @@ const COL_MES = 'w-28 min-w-28 px-1'
 // Células fixas na rolagem lateral precisam de fundo SÓLIDO (com transparência
 // os meses aparecem por trás). Mesmo tom de bg-muted/40 e bg-muted/30 sobre o card.
 const FUNDO_CABECALHO = 'bg-[color-mix(in_oklab,var(--color-muted)_40%,var(--color-card))]'
-const FUNDO_SUBGRUPO = 'bg-[color-mix(in_oklab,var(--color-muted)_30%,var(--color-card))]'
+const FUNDO_SUBGRUPO = 'bg-[color-mix(in_oklab,var(--color-muted)_70%,var(--color-card))]'
+// Linhas zebradas: uma sim, uma não. Mistura um pouco da cor do texto no
+// fundo, então escurece no tema claro e clareia no escuro.
+const ZEBRA = 'bg-[color-mix(in_oklab,var(--color-card),var(--color-foreground)_5%)]'
 const FUNDO_DESTAQUE = 'bg-[color-mix(in_oklab,var(--color-primary)_10%,var(--color-card))]'
 // Total e Média ficam fixos à direita (a partir de telas médias; no celular
 // não sobraria espaço pros meses). Os meses rolam por baixo deles.
@@ -69,7 +72,16 @@ const COL_TOTAL =
 const COL_MEDIA = 'z-10 w-24 min-w-24 max-w-24 whitespace-nowrap px-2 md:sticky md:right-0'
 // Fundo próprio das duas colunas (faixa contínua), mais escuro nas linhas de total.
 const FUNDO_FIXO = 'bg-[color-mix(in_oklab,var(--color-muted)_65%,var(--color-card))]'
-const FUNDO_FIXO_FORTE = 'bg-[color-mix(in_oklab,var(--color-muted),var(--color-foreground)_7%)]'
+const FUNDO_FIXO_FORTE = 'bg-[color-mix(in_oklab,var(--color-muted),var(--color-foreground)_9%)]'
+const FUNDO_FIXO_ZEBRA = 'bg-[color-mix(in_oklab,var(--color-muted),var(--color-foreground)_5%)]'
+
+// Ordem dos grupos na grade e no resumo: receitas, despesas, investimentos por último.
+const ORDEM_TIPO: Record<TipoGrupo, number> = { receita: 0, despesa: 1, investimento: 2 }
+const ROTULO_SUBTOTAL: Record<TipoGrupo, string> = {
+  receita: 'Total de receitas',
+  despesa: 'Total de despesas',
+  investimento: 'Total de investimentos',
+}
 // Células vazias de Total e Média nas linhas de título (grupo, subgrupo, resumo).
 function FixosVazios({ className }: { className?: string }) {
   return (
@@ -178,7 +190,9 @@ export function GradeAnual(props: {
   onEditarGrupo: (g: Grupo) => void
   onRemoverGrupo: (g: Grupo) => void
 }) {
-  const { modo, mesDestaque, grupos, categorias, itens, resumoReal, resumoPlano } = props
+  const { modo, mesDestaque, categorias, itens, resumoReal, resumoPlano } = props
+  const grupos = [...props.grupos].sort((a, b) => ORDEM_TIPO[a.tipo] - ORDEM_TIPO[b.tipo])
+  const ultimoDespesa = grupos.filter((g) => g.tipo === 'despesa').at(-1)?.id
   const meses = resumoReal.meses
   const mesAtual = mesAtualBR() // AAAA-MM-01
   const [fechados, setFechados] = useState<Set<string>>(new Set())
@@ -290,13 +304,13 @@ export function GradeAnual(props: {
     )
   }
 
-  function linhaItem(item: Item, tipo: TipoGrupo, recuo: boolean) {
+  function linhaItem(item: Item, tipo: TipoGrupo, recuo: boolean, zebra: boolean) {
     const real = serieDoItem(item.id, meses, props.realizado)
     const plano = serieDoItem(item.id, meses, props.plano)
     const exibida = modo === 'planejado' ? plano : real
     return (
-      <tr key={item.id} className="group/linha">
-        <td className={cn(COL_NOME, LINHA, 'py-0.5 pr-1', recuo ? 'pl-8' : 'pl-4')}>
+      <tr key={item.id} className={cn('group/linha', zebra && ZEBRA)}>
+        <td className={cn(COL_NOME, LINHA, zebra && ZEBRA, 'py-0.5 pr-1', recuo ? 'pl-8' : 'pl-4')}>
           <div className="flex items-center gap-1">
             <span className={cn('min-w-0 flex-1 truncate', item.oculto && 'text-muted-foreground')} title={item.name}>
               {item.oculto && <EyeOff className="mr-1 inline h-3 w-3" />}
@@ -346,10 +360,24 @@ export function GradeAnual(props: {
             </td>
           )
         })}
-        <td className={cn(COL_TOTAL, LINHA, FUNDO_FIXO, 'py-0.5 text-right font-medium tabular-nums')}>
+        <td
+          className={cn(
+            COL_TOTAL,
+            LINHA,
+            zebra ? FUNDO_FIXO_ZEBRA : FUNDO_FIXO,
+            'py-0.5 text-right font-medium tabular-nums',
+          )}
+        >
           {fmt(total(exibida))}
         </td>
-        <td className={cn(COL_MEDIA, LINHA, FUNDO_FIXO, 'py-0.5 text-right tabular-nums text-muted-foreground')}>
+        <td
+          className={cn(
+            COL_MEDIA,
+            LINHA,
+            zebra ? FUNDO_FIXO_ZEBRA : FUNDO_FIXO,
+            'py-0.5 text-right tabular-nums text-muted-foreground',
+          )}
+        >
           {fmt(media(exibida))}
         </td>
       </tr>
@@ -373,6 +401,65 @@ export function GradeAnual(props: {
         <td className={cn(COL_MEDIA, LINHA, FUNDO_FIXO_FORTE, 'py-1.5 text-right tabular-nums text-muted-foreground')}>
           {fmt(media(exibida))}
         </td>
+      </tr>
+    )
+  }
+
+  // Subtotal do resumo: só pra leitura, não entra na conta do saldo.
+  function linhaSubtotal(tipo: TipoGrupo) {
+    const real = resumoReal[tipo]
+    const plano = resumoPlano[tipo]
+    const exibida = modo === 'planejado' ? plano : real
+    const borda = 'border-t border-dashed border-border'
+    return (
+      <tr className="italic text-muted-foreground" title="Só pra leitura: já está somado nas linhas acima">
+        <td className={cn(COL_NOME, borda, 'bg-card py-1.5 pl-8 pr-4')}>
+          <span className="block truncate">{ROTULO_SUBTOTAL[tipo]}</span>
+        </td>
+        {exibida.map((v, i) => (
+          <td key={i} className={cn(COL_MES, borda, 'px-2.5 py-1.5 text-right tabular-nums', destaque(i))}>
+            {fmt(v)}
+          </td>
+        ))}
+        <td className={cn(COL_TOTAL, borda, FUNDO_FIXO, 'py-1.5 text-right tabular-nums')}>{fmt(total(exibida))}</td>
+        <td className={cn(COL_MEDIA, borda, FUNDO_FIXO, 'py-1.5 text-right tabular-nums')}>{fmt(media(exibida))}</td>
+      </tr>
+    )
+  }
+
+  // "% da receita" embaixo de um total; vermelho quando foge da meta do grupo.
+  function linhaPct(tipo: TipoGrupo, serie: Serie, meta: number | null) {
+    const pctAno = pctDaReceita(total(serie), total(rExibido.receita))
+    return (
+      <tr className="text-xs text-muted-foreground">
+        <td className={cn(COL_NOME, 'bg-card px-4 py-1')}>% da receita</td>
+        {serie.map((v, i) => {
+          const pct = pctDaReceita(v, rExibido.receita[i])
+          return (
+            <td
+              key={i}
+              className={cn(
+                COL_MES,
+                'px-2.5 py-1 text-right tabular-nums',
+                destaque(i),
+                metaFora(tipo, pct, meta) && 'font-semibold text-destructive',
+              )}
+            >
+              {fmtPct(pct)}
+            </td>
+          )
+        })}
+        <td
+          className={cn(
+            COL_TOTAL,
+            FUNDO_FIXO,
+            'py-1 text-right tabular-nums',
+            metaFora(tipo, pctAno, meta) && 'font-semibold text-destructive',
+          )}
+        >
+          {fmtPct(pctAno)}
+        </td>
+        <td className={cn(COL_MEDIA, FUNDO_FIXO)} />
       </tr>
     )
   }
@@ -452,9 +539,11 @@ export function GradeAnual(props: {
             const totalReal = resumoReal.porGrupo.get(g.id) ?? []
             const totalPlano = resumoPlano.porGrupo.get(g.id) ?? []
             const totalExibido = modo === 'planejado' ? totalPlano : totalReal
+            let n = 0 // contador da zebra dentro do grupo
 
             return (
-              <tbody key={g.id}>
+              <Fragment key={g.id}>
+              <tbody>
                 {/* Cabeçalho do grupo */}
                 <tr className="group/linha">
                   <td className={cn(COL_NOME, 'border-t-4 border-background px-2 py-2')}>
@@ -530,7 +619,7 @@ export function GradeAnual(props: {
                       </tr>
                     )}
 
-                    {ordenarItens(soltos).map((i) => linhaItem(i, g.tipo, false))}
+                    {ordenarItens(soltos).map((i) => linhaItem(i, g.tipo, false, n++ % 2 === 1))}
 
                     {subs.map((c) => (
                       <Fragment key={c.id}>
@@ -553,11 +642,11 @@ export function GradeAnual(props: {
                               </Acoes>
                             </div>
                           </td>
-                          <td colSpan={12} className={cn(LINHA, 'bg-muted/30')} />
+                          <td colSpan={12} className={cn(LINHA, FUNDO_SUBGRUPO)} />
                           <FixosVazios className={LINHA} />
                         </tr>
                         {ordenarItens(visiveis.filter((i) => i.category_id === c.id)).map((i) =>
-                          linhaItem(i, g.tipo, true),
+                          linhaItem(i, g.tipo, true, n++ % 2 === 1),
                         )}
                       </Fragment>
                     ))}
@@ -565,44 +654,21 @@ export function GradeAnual(props: {
                 )}
 
                 {linhaTotal(`Total ${g.name}`, g.tipo, totalReal, totalPlano)}
-                {g.tipo !== 'receita' && (
-                  <tr className="text-xs text-muted-foreground">
-                    <td className={cn(COL_NOME, 'px-4 py-1')}>% da receita</td>
-                    {totalExibido.map((v, i) => {
-                      const pct = pctDaReceita(v, rExibido.receita[i])
-                      return (
-                        <td
-                          key={i}
-                          className={cn(
-                            COL_MES,
-                            'px-2.5 py-1 text-right tabular-nums',
-                            destaque(i),
-                            metaFora(g.tipo, pct, g.meta_pct == null ? null : Number(g.meta_pct)) && 'font-semibold text-destructive',
-                          )}
-                        >
-                          {fmtPct(pct)}
-                        </td>
-                      )
-                    })}
-                    {(() => {
-                      const pct = pctDaReceita(total(totalExibido), total(rExibido.receita))
-                      return (
-                        <td
-                          className={cn(
-                            COL_TOTAL,
-                            FUNDO_FIXO,
-                            'py-1 text-right tabular-nums',
-                            metaFora(g.tipo, pct, g.meta_pct == null ? null : Number(g.meta_pct)) && 'font-semibold text-destructive',
-                          )}
-                        >
-                          {fmtPct(pct)}
-                        </td>
-                      )
-                    })()}
-                    <td className={cn(COL_MEDIA, FUNDO_FIXO)} />
-                  </tr>
-                )}
+                {g.tipo !== 'receita' &&
+                  linhaPct(g.tipo, totalExibido, g.meta_pct == null ? null : Number(g.meta_pct))}
               </tbody>
+              {g.id === ultimoDespesa && (
+                <tbody>
+                  <tr>
+                    <td className={cn(COL_NOME, 'border-t-4 border-background')} />
+                    <td colSpan={12} className="border-t-4 border-background" />
+                    <FixosVazios className="border-t-4 border-background" />
+                  </tr>
+                  {linhaTotal('Total de despesas', 'despesa', resumoReal.despesa, resumoPlano.despesa, 'font-bold')}
+                  {linhaPct('despesa', modo === 'planejado' ? resumoPlano.despesa : resumoReal.despesa, null)}
+                </tbody>
+              )}
+              </Fragment>
             )
           })}
 
@@ -611,11 +677,14 @@ export function GradeAnual(props: {
             <tr>
               <td className={cn(COL_NOME, 'border-t-4 border-background px-4 pb-1 pt-4')}>
                 <span className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Resumo</span>
+                <span className="mt-0.5 block text-[10px] italic text-muted-foreground">
+                  Em itálico, subtotais só pra leitura
+                </span>
               </td>
               <td colSpan={12} className="border-t-4 border-background" />
               <FixosVazios className="border-t-4 border-background" />
             </tr>
-            {grupos.map((g) => (
+            {grupos.map((g, idx) => (
               <Fragment key={g.id}>
                 {linhaTotal(
                   <span className="flex items-center gap-2 font-normal">
@@ -627,6 +696,8 @@ export function GradeAnual(props: {
                   resumoPlano.porGrupo.get(g.id) ?? [],
                   'font-normal',
                 )}
+                {/* Fim de um tipo: subtotal dele (só leitura). */}
+                {grupos[idx + 1]?.tipo !== g.tipo && linhaSubtotal(g.tipo)}
               </Fragment>
             ))}
             <tr className="text-base font-bold">
