@@ -18,6 +18,7 @@ import {
   Target,
   Repeat,
   Handshake,
+  Coins,
   type LucideIcon,
 } from 'lucide-react'
 import { PageLayout } from '@/components/layout/PageLayout'
@@ -37,6 +38,7 @@ import {
 } from '@/server/fluxo/fluxo.calc'
 import {
   evolucaoBRL,
+  totalMoedaEstrangeira,
   variacaoPct,
   type Moeda,
   type WealthPlace,
@@ -214,6 +216,15 @@ export default function DashboardClient() {
     [rendaFixa, rfMeses],
   )
   const cy = useMemo(() => totalCripto(cryptos, hojeISO().slice(0, 7)), [cryptos])
+  // Contas em dólar e euro no mesmo mês do card de patrimônio (já estão no total dele).
+  const moedaEst = useMemo(() => {
+    const doMesPat = new Map(
+      snaps.filter((s) => s.mes.slice(0, 7) === patMes).map((s) => [s.place_id, Number(s.valor)]),
+    )
+    return totalMoedaEstrangeira(places, (id) => doMesPat.get(id), doMes(patMes))
+  }, [places, snaps, patMes, doMes])
+  const fmtNativo = (v: number, m: 'USD' | 'EUR') =>
+    v.toLocaleString('pt-BR', { style: 'currency', currency: m })
   const consAtivos = consorcios.filter((c) => c.status !== 'encerrado')
   const consPago = consAtivos.reduce((t, c) => t + pagoEstimado(c, reajustes), 0)
 
@@ -241,6 +252,17 @@ export default function DashboardClient() {
       valor: cy.atual * rates.USD,
       sub: <LP valor={cy.resultado * rates.USD} />,
       ok: cy.aplicado > 0,
+    },
+    {
+      chave: 'moeda',
+      label: 'Moeda estrangeira',
+      icon: Coins,
+      valor: moedaEst.brl,
+      sub: (['USD', 'EUR'] as const)
+        .filter((m) => moedaEst.porMoeda[m])
+        .map((m) => fmtNativo(moedaEst.porMoeda[m], m))
+        .join(' · '),
+      ok: moedaEst.brl > 0,
     },
     {
       chave: 'consorcio',

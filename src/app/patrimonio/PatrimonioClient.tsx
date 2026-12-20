@@ -35,6 +35,7 @@ import {
   ORIGENS,
   ehAutomatico,
   ehMoeda,
+  totalMoedaEstrangeira,
   emBRL,
   evolucaoBRL,
   visivelNoMes,
@@ -61,6 +62,7 @@ const ICONE_ORIGEM: Record<Origem, LucideIcon> = {
 const COLUNAS_CARDS: Record<number, string> = {
   2: 'lg:grid-cols-2',
   3: 'lg:grid-cols-3',
+  4: 'lg:grid-cols-4',
 }
 
 function fmtMoeda(v: number, moeda: Moeda) {
@@ -150,8 +152,15 @@ export default function PatrimonioClient() {
   const lugarCripto = places.find((p) => p.origem === 'cripto')
   const totalCripto = lugarCripto ? Number(valores[lugarCripto.id]) || 0 : 0
   const temCripto = !!lugarCripto && totalCripto > 0
-  // Cards da composição numa linha só no desktop (2 fixos + cripto).
-  const qtdCards = 2 + Number(temCripto)
+  // Contas em dólar e euro do mês (já fazem parte do total e de Investimentos).
+  const moedaEst = totalMoedaEstrangeira(
+    contasMoeda,
+    (id) => (valores[id] === undefined ? undefined : Number(valores[id]) || 0),
+    rates,
+  )
+  const temMoeda = contasMoeda.length > 0
+  // Cards da composição numa linha só no desktop (2 fixos + cripto + moeda).
+  const qtdCards = 2 + Number(temCripto) + Number(temMoeda)
 
   // Mês anterior em real (dos dados salvos).
   const totalAnteriorBRL = useMemo(() => {
@@ -276,6 +285,19 @@ export default function PatrimonioClient() {
             value={fmtMoeda(totalCripto, lugarCripto.moeda)}
             icon={Bitcoin}
             sub={`≈ ${formatBRL(emBRL(totalCripto, lugarCripto.moeda, rates))}`}
+          />
+        )}
+        {temMoeda && (
+          <StatCard
+            label="Moeda estrangeira"
+            value={formatBRL(moedaEst.brl)}
+            icon={Coins}
+            sub={
+              (['USD', 'EUR'] as const)
+                .filter((m) => moedaEst.porMoeda[m])
+                .map((m) => fmtMoeda(moedaEst.porMoeda[m], m))
+                .join(' · ') || 'Sem valor neste mês'
+            }
           />
         )}
       </div>

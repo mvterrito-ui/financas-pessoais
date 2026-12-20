@@ -36,6 +36,23 @@ export const ehAutomatico = (p: Pick<WealthPlace, 'origem'>) => p.origem != null
 export const ehMoeda = (p: Pick<WealthPlace, 'origem' | 'moeda'>) =>
   p.origem == null && p.moeda !== 'BRL'
 
+/**
+ * Contas em moeda estrangeira no mês: total em real e quanto há em cada moeda.
+ * `valorDe` devolve o valor salvo do bem no mês (moeda nativa).
+ */
+export function totalMoedaEstrangeira(
+  places: Pick<WealthPlace, 'id' | 'origem' | 'moeda'>[],
+  valorDe: (placeId: string) => number | undefined,
+  rates: Rates,
+) {
+  const porMoeda: Record<'USD' | 'EUR', number> = { USD: 0, EUR: 0 }
+  for (const p of places) {
+    if (!ehMoeda(p) || p.moeda === 'BRL') continue
+    porMoeda[p.moeda] += valorDe(p.id) ?? 0
+  }
+  return { brl: porMoeda.USD * rates.USD + porMoeda.EUR * rates.EUR, porMoeda }
+}
+
 export type WealthSnapshot = {
   id: string
   place_id: string

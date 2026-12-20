@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest'
 import {
   emBRL,
   evolucaoBRL,
+  totalMoedaEstrangeira,
   variacaoPct,
   type Moeda,
   type WealthSnapshot,
@@ -43,5 +44,19 @@ describe('patrimonio.calc', () => {
     expect(variacaoPct(110, 100)).toBeCloseTo(10)
     expect(variacaoPct(90, 100)).toBeCloseTo(-10)
     expect(variacaoPct(100, 0)).toBeNull()
+  })
+
+  it('totalMoedaEstrangeira: só contas manuais em US$ ou €, convertidas pra real', () => {
+    const places = [
+      { id: 'a', origem: null, moeda: 'USD' as Moeda },
+      { id: 'b', origem: null, moeda: 'EUR' as Moeda },
+      { id: 'c', origem: null, moeda: 'BRL' as Moeda }, // conta em real: fica de fora
+      { id: 'd', origem: 'cripto', moeda: 'USD' as Moeda }, // investimento: fica de fora
+      { id: 'e', origem: null, moeda: 'USD' as Moeda }, // sem valor no mês
+    ]
+    const valores: Record<string, number> = { a: 100, b: 10, c: 999, d: 999 }
+    const r = totalMoedaEstrangeira(places, (id) => valores[id], rates)
+    expect(r.porMoeda).toEqual({ USD: 100, EUR: 10 })
+    expect(r.brl).toBe(100 * 5 + 10 * 6)
   })
 })
