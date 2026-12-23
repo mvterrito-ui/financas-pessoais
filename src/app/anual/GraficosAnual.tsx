@@ -6,7 +6,9 @@ import { cn } from '@/lib/utils'
 import { formatBRL } from '@/server/fluxo/fluxo.calc'
 import {
   pctDaReceita,
+  media,
   serieDoItem,
+  somaDosItens,
   total,
   type Grupo,
   type Item,
@@ -78,11 +80,17 @@ export function GraficosAnual({
   itens,
   valores,
   resumo: r,
+  realRecorrente,
+  realAvulso,
 }: {
   grupos: Grupo[]
   itens: Item[]
   valores: Valores
   resumo: Resumo
+  /** Realizado que veio de recorrências (gastos fixos). */
+  realRecorrente: Valores
+  /** Realizado lançado avulso. */
+  realAvulso: Valores
 }) {
   const receitaAno = total(r.receita)
   const temDados = r.receita.some((v) => v !== undefined) || r.despesa.some((v) => v !== undefined)
@@ -102,22 +110,50 @@ export function GraficosAnual({
     .filter((l) => l.valor > 0)
     .sort((a, b) => b.valor - a.valor)
 
-  // ---- itens de um grupo (top 8 + Outros)
+  // ---- itens de um grupo, ou das despesas recorrentes/avulsas (top 8 + Outros)
   const comValor = grupos.filter((g) => total(r.porGrupo.get(g.id) ?? []) > 0)
+  const idsDespesa = itens
+    .filter((i) => grupos.some((g) => g.id === i.group_id && g.tipo === 'despesa'))
+    .map((i) => i.id)
+  const despesasAno = total(r.despesa)
+  const porTipo = [
+    { id: 'tipo:recorrente', nome: 'Recorrentes', valores: realRecorrente },
+    { id: 'tipo:avulso', nome: 'Avulsas', valores: realAvulso },
+  ]
+    .map((t) => ({ ...t, serie: somaDosItens(idsDespesa, r.meses, t.valores) }))
+    .filter((t) => total(t.serie) > 0)
   const [grupoSel, setGrupoSel] = useState<string | null>(null)
-  const grupoAtivo =
-    comValor.find((g) => g.id === grupoSel) ?? comValor.find((g) => g.tipo === 'despesa') ?? comValor[0]
+  const tipoAtivo = porTipo.find((t) => t.id === grupoSel)
+  const grupoAtivo = tipoAtivo
+    ? undefined
+    : (comValor.find((g) => g.id === grupoSel) ?? comValor.find((g) => g.tipo === 'despesa') ?? comValor[0])
   const itensDoGrupo = (() => {
-    if (!grupoAtivo) return []
+    const fonte = tipoAtivo?.valores ?? valores
+    const ids = tipoAtivo ? new Set(idsDespesa) : null
+    if (!tipoAtivo && !grupoAtivo) return []
     const linhas = itens
-      .filter((i) => i.group_id === grupoAtivo.id)
-      .map((i) => ({ id: i.id, nome: i.name, valor: total(serieDoItem(i.id, r.meses, valores)) }))
+      .filter((i) => (ids ? ids.has(i.id) : i.group_id === grupoAtivo!.id))
+      .map((i) => ({ id: i.id, nome: i.name, valor: total(serieDoItem(i.id, r.meses, fonte)) }))
       .filter((l) => l.valor > 0)
       .sort((a, b) => b.valor - a.valor)
     if (linhas.length <= 8) return linhas
     const resto = linhas.slice(7).reduce((s, l) => s + l.valor, 0)
     return [...linhas.slice(0, 7), { id: 'outros', nome: `Outros (${linhas.length - 7})`, valor: resto }]
   })()
+  const chip = (id: string, nome: string, ativo: boolean) => (
+    <button
+      key={id}
+      type="button"
+      onClick={() => setGrupoSel(id)}
+      aria-pressed={ativo}
+      className={cn(
+        'rounded-full px-3 py-1 text-xs font-medium transition-colors',
+        ativo ? 'bg-foreground text-background' : 'bg-muted text-muted-foreground hover:text-foreground',
+      )}
+    >
+      {nome}
+    </button>
+  )
 
   if (!temDados) return null
 
@@ -212,26 +248,29 @@ export function GraficosAnual({
 
       {/* Itens de um grupo */}
       <Card className="p-4">
-        <h2 className="mb-3 text-sm font-medium text-muted-foreground">Maiores categorias do grupo</h2>
+        <h2 className="mb-3 text-sm font-medium text-muted-foreground">Maiores categorias</h2>
         {comValor.length > 0 && (
-          <div className="mb-4 flex flex-wrap gap-1.5">
-            {comValor.map((g) => (
-              <button
-                key={g.id}
-                type="button"
-                onClick={() => setGrupoSel(g.id)}
-                aria-pressed={g.id === grupoAtivo?.id}
-                className={cn(
-                  'rounded-full px-3 py-1 text-xs font-medium transition-colors',
-                  g.id === grupoAtivo?.id
-                    ? 'bg-foreground text-background'
-                    : 'bg-muted text-muted-foreground hover:text-foreground',
-                )}
-              >
-                {g.name}
-              </button>
-            ))}
+          <div className="mb-2 flex flex-wrap items-center gap-1.5">
+            <span className="mr-1 text-[11px] text-muted-foreground">Por grupo</span>
+            {comValor.map((g) => chip(g.id, g.name, g.id === grupoAtivo?.id))}
           </div>
+        )}
+        {porTipo.length > 0 && (
+          <div className="mb-4 flex flex-wrap items-center gap-1.5">
+            <span className="mr-1 text-[11px] text-muted-foreground">Despesas por tipo</span>
+            {porTipo.map((t) => chip(t.id, t.nome, t.id === tipoAtivo?.id))}
+          </div>
+        )}
+        {tipoAtivo && (
+          <p className="mb-3 text-xs text-muted-foreground">
+            {tipoAtivo.id === 'tipo:recorrente'
+              ? 'Lançamentos que vieram de uma recorrência (gastos fixos).'
+              : 'Lançamentos feitos à mão, fora das recorrências.'}{' '}
+            Média de <span className="font-medium text-foreground">{formatBRL(media(tipoAtivo.serie) ?? 0)}</span> por
+            mês · {formatBRL(total(tipoAtivo.serie))} no ano
+            {despesasAno > 0 &&
+              ` · ${((total(tipoAtivo.serie) / despesasAno) * 100).toLocaleString('pt-BR', { maximumFractionDigits: 1 })}% das despesas`}
+          </p>
         )}
         {itensDoGrupo.length === 0 ? (
           <p className="py-6 text-center text-sm text-muted-foreground">Sem valores nesse grupo.</p>

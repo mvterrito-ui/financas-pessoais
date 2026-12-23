@@ -25,6 +25,7 @@ import { mesAtualBR } from '@/server/patrimonio/patrimonio.calc'
 import {
   chave,
   somarEmReal,
+  separarRecorrentes,
   indexar,
   mesesDoAno,
   pctDaReceita,
@@ -166,6 +167,8 @@ export default function AnualClient() {
   )
   const realizado = useMemo(() => somarEmReal(dadosAno.realizado, emReal), [dadosAno.realizado, emReal])
   const recorrente = useMemo(() => somarEmReal(dadosAno.previsto, emReal), [dadosAno.previsto, emReal])
+  // Realizado separado: lançamentos vindos de recorrências (gastos fixos) x avulsos.
+  const porOrigem = useMemo(() => separarRecorrentes(lancs, emReal), [lancs, emReal])
   // Planejado: só o que foi digitado. As recorrências aparecem apenas como
   // sugestão em cinza no modo Planejado.
   const plano = valores
@@ -584,6 +587,8 @@ export default function AnualClient() {
             plano={plano}
             manual={valores}
             recorrente={recorrente}
+            realRecorrente={porOrigem.recorrente}
+            realAvulso={porOrigem.avulso}
             resumoReal={rReal}
             resumoPlano={rPlano}
             lancamentos={lancsPorCelula}
@@ -603,7 +608,14 @@ export default function AnualClient() {
             onRemoverGrupo={removerGrupo}
           />
 
-          <GraficosAnual grupos={grupos} itens={itens} valores={realizado} resumo={rReal} />
+          <GraficosAnual
+            grupos={grupos}
+            itens={itens}
+            valores={realizado}
+            resumo={rReal}
+            realRecorrente={porOrigem.recorrente}
+            realAvulso={porOrigem.avulso}
+          />
 
           {celula && (
             <LancamentosCelula

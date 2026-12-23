@@ -24,6 +24,7 @@ import {
   media,
   pctDaReceita,
   serieDoItem,
+  somaDosItens,
   total,
   type Categoria,
   type Grupo,
@@ -89,6 +90,22 @@ function FixosVazios({ className }: { className?: string }) {
       <td className={cn(COL_TOTAL, FUNDO_FIXO, className)} />
       <td className={cn(COL_MEDIA, FUNDO_FIXO, className)} />
     </>
+  )
+}
+// Cabeçalho e corpo usam as mesmas larguras (tabela fixa), pra as colunas
+// das duas tabelas ficarem alinhadas: nome + 12 meses + Total + Média.
+const TABELA =
+  'w-full min-w-[107rem] table-fixed border-separate border-spacing-0 text-sm sm:min-w-[112rem]'
+function Colunas() {
+  return (
+    <colgroup>
+      <col className="w-40 sm:w-60" />
+      {MESES_CURTOS.map((m) => (
+        <col key={m} className="w-28" />
+      ))}
+      <col className="w-28" />
+      <col className="w-24" />
+    </colgroup>
   )
 }
 // border-separate (necessário pro sticky) ignora borda em <tr>: vai em cada <td>.
@@ -168,6 +185,10 @@ export function GradeAnual(props: {
   manual: Valores
   /** O que as recorrências preveem (sugestão no modo Planejado). */
   recorrente: Valores
+  /** Realizado que veio de recorrências (gastos fixos). */
+  realRecorrente: Valores
+  /** Realizado lançado avulso. */
+  realAvulso: Valores
   resumoReal: Resumo
   resumoPlano: Resumo
   /** Lançamentos de cada célula (chave item|mês). */
@@ -193,6 +214,16 @@ export function GradeAnual(props: {
   const { modo, mesDestaque, categorias, itens, resumoReal, resumoPlano } = props
   const grupos = [...props.grupos].sort((a, b) => ORDEM_TIPO[a.tipo] - ORDEM_TIPO[b.tipo])
   const ultimoDespesa = grupos.filter((g) => g.tipo === 'despesa').at(-1)?.id
+  // Despesas do ano divididas pela origem do lançamento.
+  const idsDespesa = itens
+    .filter((i) => grupos.some((g) => g.id === i.group_id && g.tipo === 'despesa'))
+    .map((i) => i.id)
+  const despesasFixas = somaDosItens(idsDespesa, resumoReal.meses, props.realRecorrente)
+  const despesasAvulsas = somaDosItens(idsDespesa, resumoReal.meses, props.realAvulso)
+  const pctDasDespesas = (serie: Serie) => {
+    const p = pctDaReceita(total(serie), total(resumoReal.despesa))
+    return p === null ? '' : ` · ${fmtPct(p)}`
+  }
   const meses = resumoReal.meses
   const mesAtual = mesAtualBR() // AAAA-MM-01
   const [fechados, setFechados] = useState<Set<string>>(new Set())
@@ -210,25 +241,34 @@ export function GradeAnual(props: {
 
   // Ao abrir (e ao trocar de ano), rola até o mês atual ficar colado no Total.
   // Ano passado: até dezembro. Ano futuro: fica em janeiro.
+  // Cabeçalho e corpo são duas tabelas com as mesmas colunas: o cabeçalho fica
+  // preso no topo da página (rolagem vertical é só a da tela) e a rolagem
+  // lateral de um acompanha a do outro.
+  const cabecalho = useRef<HTMLDivElement>(null)
   const rolagem = useRef<HTMLDivElement>(null)
+  const sincronizar = (de: HTMLDivElement | null, para: HTMLDivElement | null) => {
+    if (de && para && para.scrollLeft !== de.scrollLeft) para.scrollLeft = de.scrollLeft
+  }
   const ano = meses[0]?.slice(0, 4)
   useLayoutEffect(() => {
-    const el = rolagem.current
-    if (!el || !ano) return
+    const cab = cabecalho.current
+    const corpo = rolagem.current
+    if (!cab || !corpo || !ano) return
     const anoAtual = mesAtual.slice(0, 4)
-    if (ano > anoAtual) {
-      el.scrollLeft = 0
-      return
+    let alvo = 0
+    if (ano <= anoAtual) {
+      const ultimo = ano < anoAtual ? 11 : (mesDestaque ?? 11)
+      const th = cab.querySelector<HTMLElement>(`[data-mes="${ultimo}"]`)
+      const fixos = cab.querySelector<HTMLElement>('[data-fixo-direita]')
+      if (!th) return
+      const larguraFixos =
+        fixos && getComputedStyle(fixos).right !== 'auto' // fixo à direita só em telas médias
+          ? cab.getBoundingClientRect().right - fixos.getBoundingClientRect().left
+          : 0
+      alvo = th.offsetLeft + th.offsetWidth - (cab.clientWidth - larguraFixos)
     }
-    const ultimo = ano < anoAtual ? 11 : (mesDestaque ?? 11)
-    const th = el.querySelector<HTMLElement>(`[data-mes="${ultimo}"]`)
-    const fixos = el.querySelector<HTMLElement>('[data-fixo-direita]')
-    if (!th) return
-    const larguraFixos =
-      fixos && getComputedStyle(fixos).right !== 'auto' // fixo à direita só em telas médias
-        ? el.getBoundingClientRect().right - fixos.getBoundingClientRect().left
-        : 0
-    el.scrollLeft = th.offsetLeft + th.offsetWidth - (el.clientWidth - larguraFixos)
+    corpo.scrollLeft = alvo
+    cab.scrollLeft = corpo.scrollLeft
   }, [ano, mesDestaque, mesAtual])
 
   const [ordem, ordenarPor] = useOrdem<ColunaGrade>()
@@ -407,14 +447,20 @@ export function GradeAnual(props: {
 
   // Subtotal do resumo: só pra leitura, não entra na conta do saldo.
   function linhaSubtotal(tipo: TipoGrupo) {
-    const real = resumoReal[tipo]
-    const plano = resumoPlano[tipo]
-    const exibida = modo === 'planejado' ? plano : real
+    return linhaLeitura(
+      ROTULO_SUBTOTAL[tipo],
+      modo === 'planejado' ? resumoPlano[tipo] : resumoReal[tipo],
+      'Só pra leitura: já está somado nas linhas acima',
+    )
+  }
+
+  // Linha em itálico, só pra leitura (subtotais e a divisão das despesas).
+  function linhaLeitura(rotulo: ReactNode, exibida: Serie, titulo: string) {
     const borda = 'border-t border-dashed border-border'
     return (
-      <tr className="italic text-muted-foreground" title="Só pra leitura: já está somado nas linhas acima">
+      <tr className="italic text-muted-foreground" title={titulo}>
         <td className={cn(COL_NOME, borda, 'bg-card py-1.5 pl-8 pr-4')}>
-          <span className="block truncate">{ROTULO_SUBTOTAL[tipo]}</span>
+          <span className="block truncate">{rotulo}</span>
         </td>
         {exibida.map((v, i) => (
           <td key={i} className={cn(COL_MES, borda, 'px-2.5 py-1.5 text-right tabular-nums', destaque(i))}>
@@ -465,10 +511,15 @@ export function GradeAnual(props: {
   }
 
   return (
-    <Card className="mb-5 overflow-hidden">
-      {/* Rola dentro do card (altura da tela): o cabeçalho dos meses fica fixo. */}
-      <div ref={rolagem} className="max-h-[calc(100dvh-9rem)] overflow-auto overscroll-x-contain">
-        <table className="w-full min-w-max border-separate border-spacing-0 text-sm">
+    <Card className="mb-5 overflow-clip">
+      {/* Cabeçalho: preso no topo ao rolar a página; a barra lateral fica aqui. */}
+      <div
+        ref={cabecalho}
+        onScroll={() => sincronizar(cabecalho.current, rolagem.current)}
+        className="sticky top-0 z-30 overflow-x-auto overscroll-x-contain [scrollbar-width:thin]"
+      >
+        <table className={TABELA}>
+          <Colunas />
           <thead>
             <tr className="text-xs font-medium text-muted-foreground">
               <ThOrdenavel
@@ -521,7 +572,16 @@ export function GradeAnual(props: {
               </ThOrdenavel>
             </tr>
           </thead>
+        </table>
+      </div>
 
+      <div
+        ref={rolagem}
+        onScroll={() => sincronizar(rolagem.current, cabecalho.current)}
+        className="overflow-x-auto overscroll-x-contain [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+      >
+        <table className={TABELA}>
+          <Colunas />
           {grupos.map((g) => {
             const tipo = TIPOS[g.tipo]
             const aberto = !fechados.has(g.id)
@@ -666,6 +726,20 @@ export function GradeAnual(props: {
                   </tr>
                   {linhaTotal('Total de despesas', 'despesa', resumoReal.despesa, resumoPlano.despesa, 'font-bold')}
                   {linhaPct('despesa', modo === 'planejado' ? resumoPlano.despesa : resumoReal.despesa, null)}
+                  {modo !== 'planejado' && (
+                    <>
+                      {linhaLeitura(
+                        `Recorrentes (fixas)${pctDasDespesas(despesasFixas)}`,
+                        despesasFixas,
+                        'Lançamentos que vieram de uma recorrência. Só pra leitura: já estão no total acima',
+                      )}
+                      {linhaLeitura(
+                        `Avulsas${pctDasDespesas(despesasAvulsas)}`,
+                        despesasAvulsas,
+                        'Lançamentos feitos à mão. Só pra leitura: já estão no total acima',
+                      )}
+                    </>
+                  )}
                 </tbody>
               )}
               </Fragment>

@@ -127,6 +127,32 @@ export function somarEmReal(
 }
 
 /**
+ * Realizado separado pela origem do lançamento: o que veio de uma recorrência
+ * (gasto fixo) e o que foi lançado avulso. Mesma soma do realizado, pelo mês da
+ * data e convertido pra real.
+ */
+export function separarRecorrentes(
+  lancs: { item_id?: string | null; data: string; valor: number | string; moeda?: string | null; recorrencia_id?: string | null }[],
+  emReal: (valor: number, moeda: string, mes?: string) => number,
+): { recorrente: Valores; avulso: Valores } {
+  const recorrente: Valores = new Map()
+  const avulso: Valores = new Map()
+  for (const l of lancs) {
+    if (!l.item_id) continue
+    const mes = `${l.data.slice(0, 7)}-01`
+    const alvo = l.recorrencia_id ? recorrente : avulso
+    const k = chave(l.item_id, mes)
+    alvo.set(k, (alvo.get(k) ?? 0) + emReal(Number(l.valor), l.moeda ?? 'BRL', mes))
+  }
+  return { recorrente, avulso }
+}
+
+/** Soma, mês a mês, as séries dos itens indicados (mês sem nenhum valor fica vazio). */
+export function somaDosItens(itemIds: string[], meses: string[], valores: Valores): Serie {
+  return somarSeries(itemIds.map((id) => serieDoItem(id, meses, valores)))
+}
+
+/**
  * Planejado de cada célula: o valor DIGITADO tem prioridade (meta manual);
  * sem ele, vale o que as recorrências preveem pra aquela categoria e mês.
  */

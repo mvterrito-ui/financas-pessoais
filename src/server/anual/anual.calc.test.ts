@@ -11,6 +11,8 @@ import {
   planejado,
   desvio,
   somarSeries,
+  separarRecorrentes,
+  somaDosItens,
   total,
   type Grupo,
   type Item,
@@ -115,5 +117,28 @@ describe('realizado × planejado', () => {
     expect(desvio('receita', 4500, 5000)).toEqual({ diferenca: -500, ruim: true })
     expect(desvio('receita', 5200, 5000)?.ruim).toBe(false)
     expect(desvio('despesa', undefined, 1000)).toBeNull()
+  })
+
+  it('separarRecorrentes: recorrência vai pra fixa, o resto pra avulsa, em real e pelo mês', () => {
+    const emReal = (v: number, moeda: string) => (moeda === 'USD' ? v * 5 : v)
+    const { recorrente, avulso } = separarRecorrentes(
+      [
+        { item_id: 'aluguel', data: '2026-03-05', valor: 1800, recorrencia_id: 'r1' },
+        { item_id: 'mercado', data: '2026-03-10', valor: 300 },
+        { item_id: 'mercado', data: '2026-03-20', valor: '200' },
+        { item_id: 'streaming', data: '2026-03-20', valor: 10, moeda: 'USD', recorrencia_id: 'r2' },
+        { item_id: null, data: '2026-03-20', valor: 99 }, // sem categoria: fora
+      ],
+      emReal,
+    )
+    expect(recorrente.get('aluguel|2026-03-01')).toBe(1800)
+    expect(recorrente.get('streaming|2026-03-01')).toBe(50)
+    expect(avulso.get('mercado|2026-03-01')).toBe(500)
+    expect(avulso.has('aluguel|2026-03-01')).toBe(false)
+
+    const meses = mesesDoAno(2026)
+    const fixas = somaDosItens(['aluguel', 'streaming', 'mercado'], meses, recorrente)
+    expect(fixas[2]).toBe(1850)
+    expect(fixas[0]).toBeUndefined()
   })
 })
